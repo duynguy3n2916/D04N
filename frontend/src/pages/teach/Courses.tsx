@@ -62,6 +62,11 @@ function resolveCanManage(
   return me.role === 'teacher' && Boolean(target.created_by) && target.created_by === me.user_id;
 }
 
+function curriculumTitle(title: string): string {
+  if (!title || title !== title.toLocaleUpperCase('vi-VN')) return title;
+  return title.toLocaleLowerCase('vi-VN').replace(/(^|\s)\S/g, (part) => part.toLocaleUpperCase('vi-VN'));
+}
+
 // ---------------------------------------------------------------- Ảnh bìa
 
 const COVER_ACCEPT = 'image/png,image/jpeg,image/webp';
@@ -197,9 +202,26 @@ export function CourseEditor({ courseId }: { courseId: string }) {
   const [dlg, setDlg] = useState<Dialog | null>(null);
   const [addQuizLesson, setAddQuizLesson] = useState<string | null>(null);
   const [sel, setSel] = useState<Sel | null>(null);
+  const [courseSettings, setCourseSettings] = useState(false);
+  const [treeScrolling, setTreeScrolling] = useState(false);
+  const treeScrollTimer = useRef<ReturnType<typeof window.setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (treeScrollTimer.current !== null) window.clearTimeout(treeScrollTimer.current);
+  }, []);
+
+  const handleTreeScroll = () => {
+    setTreeScrolling(true);
+    if (treeScrollTimer.current !== null) window.clearTimeout(treeScrollTimer.current);
+    treeScrollTimer.current = window.setTimeout(() => setTreeScrolling(false), 650);
+  };
 
   const c = tree.data;
   const canManage = resolveCanManage(c, me.data);
+
+  useEffect(() => {
+    if (c && !canManage) setCourseSettings(false);
+  }, [c, canManage]);
 
   const run = async (p: Promise<AdminCourse>, msg?: string) => {
     try { tree.setData(await p); if (msg) toast(msg, 'success'); } catch (e) { toast(errorText(e), 'error'); }
@@ -221,16 +243,19 @@ export function CourseEditor({ courseId }: { courseId: string }) {
 
   return (
     <>
-      <div className="row" style={{ marginBottom: 8 }}><Link to="/teach/courses" className="muted small" style={{ fontWeight: 800 }}>← Tất cả khóa học</Link></div>
-      <PageHeader title={c?.title || 'Đang tải…'} sub={c ? `${c.code}${c.class_id ? ` · lớp ${c.class_id}` : ' · mọi lớp'}${c.description ? ` · ${c.description}` : ''}` : undefined}
-        actions={c && <>
+      <div className="page-head ce-course-header">
+        <IconButton icon="chevronLeft" label="Tất cả khóa học" onClick={() => navigate('/teach/courses')} />
+        <div className="ce-course-heading-text">
+          <div className="ce-course-title-line">
+            <h1>{c?.title || 'Đang tải…'}</h1>
+            {c && !me.loading && !canManage && <span className="ce-readonly"><Icon name="lock" size={13} />Chỉ xem</span>}
+          </div>
+        </div>
+        {c && <div className="row">
+          {canManage && <IconButton icon={courseSettings ? 'chevronLeft' : 'settings'} label={courseSettings ? 'Quay lại nội dung khóa học' : 'Cài đặt khóa học'} onClick={() => setCourseSettings((open) => !open)} />}
           <Button variant="ghost" icon="play" onClick={() => navigate(`/learn/${c.course_id}`)}>Xem như học sinh</Button>
-        </>} />
-      {c && !me.loading && !canManage && (
-        <p className="muted small" style={{ marginBottom: 12 }}>
-          Bạn chỉ có quyền xem khóa học này (chỉ quản trị viên hoặc giáo viên tạo khóa mới được chỉnh sửa).
-        </p>
-      )}
+        </div>}
+      </div>
       {tree.loading && !c && <Spinner />}
       {tree.error && <ErrorBox message={tree.error} onRetry={tree.reload} />}
       {c && (() => {
@@ -248,137 +273,133 @@ export function CourseEditor({ courseId }: { courseId: string }) {
           const requiredCount = it.meta?.count ?? 5;
           const currentCount = it.meta?.bank_count ?? 0;
           const isQuizFull = currentCount >= requiredCount;
+          const displayTitle = itemDisplayTitle(ls, it);
           return (
             <div key={it.item_id} className="tree-item">
               <span className={`type-ico type-${it.type}`}><Icon name={TYPE_ICON[it.type]} size={18} /></span>
-              <button type="button" className="ce-link" onClick={() => setSel({ kind: 'item', id: it.item_id })}><strong>{it.title}</strong><span className="td-sub">{TYPE_LABEL[it.type]} · {itemMeta(it)}</span></button>
-              {canManage && (
-                <Reorder onUp={() => move('items', it.item_id, -1)} onDown={() => move('items', it.item_id, 1)} first={ii === 0} last={ii === ls.items.length - 1} />
-              )}
-              {isQuiz && canManage && (
-                <span title={isQuizFull ? 'Số lượng câu hỏi của bài kiểm tra đã đủ' : `Thêm câu hỏi (${currentCount}/${requiredCount})`}>
+              <button type="button" className="ce-link" onClick={() => setSel({ kind: 'item', id: it.item_id })}>
+                <strong>{displayTitle}</strong>
+                <span className="td-sub">{displayTitle === it.title ? `${TYPE_LABEL[it.type]} · ${itemMeta(it)}` : itemMeta(it)}</span>
+              </button>
+              <div className="ce-item-actions">
+                {canManage && <Reorder onUp={() => move('items', it.item_id, -1)} onDown={() => move('items', it.item_id, 1)} first={ii === 0} last={ii === ls.items.length - 1} />}
+                {isQuiz && canManage && <span title={isQuizFull ? 'Số lượng câu hỏi của bài kiểm tra đã đủ' : `Thêm câu hỏi (${currentCount}/${requiredCount})`}>
                   <IconButton icon="plus" label="Thêm câu hỏi" disabled={isQuizFull} onClick={() => setAddQuizLesson(ls.code)} />
-                </span>
-              )}
-              {it.type === 'video' && it.video_id && <IconButton icon="question" label="Quản lý câu hỏi video" onClick={() => navigate(`/teach/videos/${encodeURIComponent(it.video_id!)}`)} />}
-              {canManage && (
-                <>
+                </span>}
+                {it.type === 'video' && it.video_id && <IconButton icon="question" label="Quản lý câu hỏi video" onClick={() => navigate(`/teach/videos/${encodeURIComponent(it.video_id!)}`)} />}
+                {canManage && <>
                   <IconButton icon="edit" label="Sửa mục" onClick={() => setDlg({ kind: 'item', lesson: ls, item: it })} />
                   <IconButton icon="trash" label="Xóa mục" onClick={() => del('items', it.item_id, `mục “${it.title}”`)} />
-                </>
-              )}
+                </>}
+              </div>
             </div>
           );
         };
 
         let detail: ReactNode = null;
-        if (s.kind === 'course') {
+        if (courseSettings || s.kind === 'course') {
           detail = (<>
-            <div className="ce-head"><span className="oc-kicker">Khóa học</span><h2>{c.title}</h2>{c.description && <p className="muted">{c.description}</p>}</div>
             <CoverEditor course={c} canManage={canManage} onChanged={tree.setData} />
             <CourseClasses course={c} canManage={canManage} onChanged={tree.setData} />
-            {canManage && (
-              <div className="row">
-                <Button variant="ghost" icon="edit" onClick={() => setDlg({ kind: 'course' })}>Sửa thông tin</Button>
-                <span className="grow" />
-                <Button variant="danger-ghost" icon="trash" onClick={delCourse}>Xóa khóa học</Button>
-              </div>
-            )}
+            {canManage && <div className="row"><Button variant="ghost" icon="edit" onClick={() => setDlg({ kind: 'course' })}>Sửa thông tin</Button><span className="grow" /><Button variant="danger-ghost" icon="trash" onClick={delCourse}>Xóa khóa học</Button></div>}
           </>);
         } else if (s.kind === 'chapter') {
           const ci = chapters.findIndex((x) => x.chapter_id === s.id); const ch = chapters[ci];
           detail = (<>
-            <div className="ce-head"><span className="oc-kicker">Chương {ci + 1}</span><h2>{ch.title}</h2><p className="muted">{ch.lessons.length} bài · {ch.lessons.reduce((n, l) => n + l.items.length, 0)} mục học</p></div>
-            {canManage && (
-              <div className="row">
-                <Button variant="ghost" icon="edit" onClick={() => setDlg({ kind: 'chapter', chapterId: ch.chapter_id, title: ch.title })}>Đổi tên</Button>
-                <Reorder onUp={() => move('chapters', ch.chapter_id, -1)} onDown={() => move('chapters', ch.chapter_id, 1)} first={ci === 0} last={ci === chapters.length - 1} />
-                <span className="grow" />
-                <Button variant="danger-ghost" icon="trash" onClick={() => del('chapters', ch.chapter_id, `chương “${ch.title}”`)}>Xóa chương</Button>
-              </div>
-            )}
-            <div className="card ce-list">
+            <div className="ce-chapter-title-line">
+              <div className="ce-head ce-chapter-head"><h2>{curriculumTitle(ch.title)}</h2></div>
+              {canManage && <details className="ce-action-menu">
+                <summary aria-label="Thao tác chương" title="Thao tác chương"><Icon name="moreHorizontal" size={20} /></summary>
+                <div className="ce-action-menu-popover">
+                  <button type="button" onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); setDlg({ kind: 'chapter', chapterId: ch.chapter_id, title: ch.title }); }}><Icon name="edit" size={16} />Đổi tên</button>
+                  <button type="button" disabled={ci === 0} onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); move('chapters', ch.chapter_id, -1); }}><Icon name="arrowUp" size={16} />Di chuyển lên</button>
+                  <button type="button" disabled={ci === chapters.length - 1} onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); move('chapters', ch.chapter_id, 1); }}><Icon name="arrowDown" size={16} />Di chuyển xuống</button>
+                  <button type="button" className="danger" onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); del('chapters', ch.chapter_id, `chương “${ch.title}”`); }}><Icon name="trash" size={16} />Xóa chương</button>
+                </div>
+              </details>}
+            </div>
+            <div className="ce-list">
               {ch.lessons.map((ls, li) => (
                 <div key={ls.lesson_id} className="tree-item">
-                  <span className="ol-code">{ls.code}</span>
-                  <button type="button" className="ce-link" onClick={() => setSel({ kind: 'lesson', id: ls.lesson_id })}><strong>{ls.title}</strong><span className="td-sub">{ls.items.length} mục học</span></button>
+                  <button type="button" className="ce-link" onClick={() => setSel({ kind: 'lesson', id: ls.lesson_id })}><strong>{ls.title}</strong></button>
                   {canManage && (
-                    <Reorder onUp={() => move('lessons', ls.lesson_id, -1)} onDown={() => move('lessons', ls.lesson_id, 1)} first={li === 0} last={li === ch.lessons.length - 1} />
+                    <div className="ce-lesson-row-actions">
+                      <Reorder onUp={() => move('lessons', ls.lesson_id, -1)} onDown={() => move('lessons', ls.lesson_id, 1)} first={li === 0} last={li === ch.lessons.length - 1} />
+                      <IconButton icon="edit" label="Sửa bài học" className="ce-row-icon-action" onClick={() => setDlg({ kind: 'lesson', chapterId: ch.chapter_id, lesson: ls })} />
+                      <IconButton icon="trash" label="Xóa bài học" className="ce-row-icon-action ce-row-icon-danger" onClick={() => del('lessons', ls.lesson_id, `bài “${ls.title}”`)} />
+                    </div>
                   )}
                 </div>
               ))}
               {!ch.lessons.length && <p className="muted" style={{ padding: '8px 12px' }}>Chương chưa có bài.</p>}
             </div>
-            {canManage && (
-              <div><Button variant="soft" icon="plus" onClick={() => setDlg({ kind: 'lesson', chapterId: ch.chapter_id })}>Thêm bài</Button></div>
-            )}
+            {canManage && <div className="ce-resource-actions">
+              <Button size="sm" icon="plus" onClick={() => setDlg({ kind: 'lesson', chapterId: ch.chapter_id })}>Thêm bài học</Button>
+            </div>}
           </>);
         } else if (s.kind === 'lesson') {
           const { ch, ls, li } = findLesson(s.id)!;
           detail = (<>
-            <div className="ce-head"><span className="oc-kicker">{ch.title} · {ls.code}</span><h2>{ls.title}</h2>{ls.description && <p className="muted">{ls.description}</p>}</div>
-            <div className="row">
-              {canManage && <Button variant="ghost" icon="edit" onClick={() => setDlg({ kind: 'lesson', chapterId: ch.chapter_id, lesson: ls })}>Sửa bài</Button>}
-              <Button variant="ghost" icon="question" onClick={() => navigate(`/teach/questions?lesson=${encodeURIComponent(ls.code)}`)}>Câu hỏi của bài</Button>
-              {canManage && (
-                <>
-                  <Reorder onUp={() => move('lessons', ls.lesson_id, -1)} onDown={() => move('lessons', ls.lesson_id, 1)} first={li === 0} last={li === ch.lessons.length - 1} />
-                  <span className="grow" />
-                  <Button variant="danger-ghost" icon="trash" onClick={() => del('lessons', ls.lesson_id, `bài “${ls.title}”`)}>Xóa bài</Button>
-                </>
-              )}
+            <div className="ce-head ce-lesson-head">
+              <div className="ce-lesson-title-line">
+                <h2>{ls.title}</h2>
+                <div className="ce-lesson-toolbar">
+                  <button type="button" className="ce-question-action" onClick={() => navigate(`/teach/questions?lesson=${encodeURIComponent(ls.code)}`)}>
+                    <Icon name="question" size={16} />Câu hỏi của bài
+                  </button>
+                  {canManage && <details className="ce-action-menu">
+                    <summary aria-label="Thao tác bài học" title="Thao tác bài học"><Icon name="moreHorizontal" size={20} /></summary>
+                    <div className="ce-action-menu-popover">
+                      <button type="button" onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); setDlg({ kind: 'lesson', chapterId: ch.chapter_id, lesson: ls }); }}><Icon name="edit" size={16} />Sửa bài</button>
+                      <button type="button" disabled={li === 0} onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); move('lessons', ls.lesson_id, -1); }}><Icon name="arrowUp" size={16} />Di chuyển lên</button>
+                      <button type="button" disabled={li === ch.lessons.length - 1} onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); move('lessons', ls.lesson_id, 1); }}><Icon name="arrowDown" size={16} />Di chuyển xuống</button>
+                      <button type="button" className="danger" onClick={(e) => { e.currentTarget.closest('details')?.removeAttribute('open'); del('lessons', ls.lesson_id, `bài “${ls.title}”`); }}><Icon name="trash" size={16} />Xóa bài</button>
+                    </div>
+                  </details>}
+                </div>
+              </div>
+              {ls.description && <p className="muted">{ls.description}</p>}
             </div>
-            <div className="card ce-list">
+            <div className="ce-list ce-resource-list">
               {ls.items.map((it, ii) => itemRow(ls, it, ii))}
-              {!ls.items.length && <p className="muted" style={{ padding: '8px 12px' }}>Bài chưa có mục học. Thêm video, slide, bài đọc hoặc bài kiểm tra.</p>}
+              {!ls.items.length && <p className="muted" style={{ padding: '8px 12px' }}>Chưa có nội dung.</p>}
             </div>
-            {canManage && (
-              <div><Button icon="plus" onClick={() => setDlg({ kind: 'item', lesson: ls })}>Thêm mục học</Button></div>
-            )}
+            {canManage && <div className="ce-resource-actions">
+              <Button size="sm" icon="plus" onClick={() => setDlg({ kind: 'item', lesson: ls })}>Thêm mục học</Button>
+            </div>}
           </>);
         } else {
           const { ls, it, ii } = findItem(s.id)!;
           detail = (<>
-            <div className="ce-head"><span className="oc-kicker">{ls.code} · {TYPE_LABEL[it.type]}</span><h2>{it.title}</h2><p className="muted">{itemMeta(it)}{it.has_content ? '' : ' · chưa có nội dung'}</p></div>
+            <div className="ce-head"><span className="ce-context-label">{TYPE_LABEL[it.type]}</span><h2>{itemDisplayTitle(ls, it)}</h2><p className="muted">{itemMeta(it)}{it.has_content ? '' : ' · chưa có nội dung'}</p></div>
             <div className="card ce-list">{itemRow(ls, it, ii)}</div>
             <div className="row">
               {canManage && <Button icon="edit" onClick={() => setDlg({ kind: 'item', lesson: ls, item: it })}>Sửa nội dung</Button>}
-              <Button variant="ghost" icon="chevronLeft" onClick={() => setSel({ kind: 'lesson', id: ls.lesson_id })}>Về bài {ls.code}</Button>
+              <Button variant="ghost" icon="chevronLeft" onClick={() => setSel({ kind: 'lesson', id: ls.lesson_id })}>Về bài học</Button>
             </div>
           </>);
         }
 
         return (
-          <div className="ce-layout">
-            <nav className="card ce-tree" aria-label="Cấu trúc khóa học">
-              <button type="button" className={`ce-node ce-course ${on('course') ? 'on' : ''}`} onClick={() => setSel({ kind: 'course' })}><Icon name="settings" size={16} />Thông tin khóa học</button>
-              {chapters.map((ch, ci) => (
+          <div className={`ce-layout${courseSettings ? ' ce-layout-settings' : ''}`}>
+            {!courseSettings && <nav className={`card ce-tree${treeScrolling ? ' is-scrolling' : ''}`} aria-label="Cấu trúc khóa học" onScroll={handleTreeScroll}>
+              {chapters.map((ch) => (
                 <div key={ch.chapter_id} className="ce-group">
                   <button type="button" className={`ce-node ce-chapter ${on('chapter', ch.chapter_id) ? 'on' : ''}`} onClick={() => setSel({ kind: 'chapter', id: ch.chapter_id })}>
-                    <span className="ol-code">C{ci + 1}</span>{ch.title}</button>
+                    {curriculumTitle(ch.title)}</button>
                   {ch.lessons.map((ls) => (
                     <div key={ls.lesson_id}>
-                      <button type="button" className={`ce-node ce-lesson ${on('lesson', ls.lesson_id) ? 'on' : ''}`} onClick={() => setSel({ kind: 'lesson', id: ls.lesson_id })}>
-                        {ls.title}<span className="ce-n">{ls.items.length}</span></button>
-                      {(on('lesson', ls.lesson_id) || ls.items.some((x) => on('item', x.item_id))) && ls.items.map((it) => (
-                        <button key={it.item_id} type="button" className={`ce-node ce-item ${on('item', it.item_id) ? 'on' : ''}`} onClick={() => setSel({ kind: 'item', id: it.item_id })}>
-                          <Icon name={TYPE_ICON[it.type]} size={15} />{it.title}</button>
-                      ))}
+                      <button type="button" className={`ce-node ce-lesson ${on('lesson', ls.lesson_id) ? 'on' : ''}`} onClick={() => setSel({ kind: 'lesson', id: ls.lesson_id })}>{ls.title}</button>
                     </div>
                   ))}
                 </div>
               ))}
-              {canManage && (
-                <Button size="sm" variant="soft" icon="plus" onClick={() => setDlg({ kind: 'chapter' })}>Thêm chương</Button>
-              )}
-            </nav>
+              {canManage && <div className="ce-tree-footer"><Button size="sm" variant="soft" icon="plus" onClick={() => setDlg({ kind: 'chapter' })}>Thêm chương</Button></div>}
+            </nav>}
             <div className="ce-detail">
-              {!chapters.length && s.kind === 'course' && (
-                <Empty title="Khóa học chưa có chương nào">
-                  {canManage ? 'Bấm “Thêm chương” ở cột trái, sau đó thêm bài và các mục học.' : 'Khóa học hiện chưa có nội dung chương bài.'}
-                </Empty>
-              )}
+              {!courseSettings && !chapters.length && s.kind === 'course' && <Empty title="Khóa học chưa có chương nào">{canManage ? 'Bấm “Thêm chương” ở cột trái, sau đó thêm bài và các mục học.' : 'Khóa học hiện chưa có nội dung chương bài.'}</Empty>}
               {detail}
+              {courseSettings && !chapters.length && canManage && <Button size="sm" icon="plus" onClick={() => setDlg({ kind: 'chapter' })}>Thêm chương đầu tiên</Button>}
             </div>
           </div>
         );
@@ -425,7 +446,7 @@ function CoverEditor({ course, canManage, onChanged }: { course: AdminCourse; ca
       <CourseCover url={course.cover_url} />
       <div className="col" style={{ gap: 8 }}>
         <strong style={{ fontSize: 16 }}>Ảnh bìa</strong>
-        <span className="muted small">Hiện ở danh sách khóa học để dễ nhận biết. PNG, JPG hoặc WEBP, tối đa 5 MB.</span>
+        <span className="muted small">PNG, JPG hoặc WEBP, tối đa 5 MB.</span>
         {canManage && (
           <div className="row">
             <input ref={ref} type="file" hidden accept={COVER_ACCEPT} onChange={(e) => {
@@ -456,10 +477,17 @@ function toLocalInput(iso?: string | null) {
 }
 
 function itemMeta(it: AdminItem) {
-  if (it.type === 'video') return it.video_id || 'chưa gắn video';
+  if (it.type === 'video') return it.video_id ? 'Đã gắn video' : 'Chưa gắn video';
   if (it.type === 'slide') return it.document_id ? `${it.meta?.pages ? `${it.meta.pages} trang` : 'tài liệu'}` : 'chưa gắn file';
   if (it.type === 'reading') return it.has_content ? 'đã có nội dung' : 'chưa có nội dung';
   return `${it.meta?.count ?? 5} câu · qua ${Math.round((it.meta?.pass_ratio ?? 0.8) * 100)}%${it.meta?.time_limit_minutes ? ` · ${it.meta.time_limit_minutes} phút` : ''}`;
+}
+
+function itemDisplayTitle(lesson: AdminLesson, item: AdminItem) {
+  if (item.title.trim().toLocaleLowerCase('vi-VN') !== lesson.title.trim().toLocaleLowerCase('vi-VN')) return item.title;
+  if (item.type === 'video') return 'Video bài học';
+  if (item.type === 'slide') return 'Slide bài học';
+  return item.title;
 }
 
 function Reorder({ onUp, onDown, first, last }: { onUp: () => void; onDown: () => void; first: boolean; last: boolean }) {
