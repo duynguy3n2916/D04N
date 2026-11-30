@@ -4,13 +4,15 @@ import { Button, Empty, ErrorBox, Field, IconButton, Modal, Spinner, useToast } 
 import { api, apiBlob, errorText } from '../../lib/api';
 import { useAsync } from '../../lib/hooks';
 import { ManualCreateDialog } from '../../components/ManualCreateDialog';
-import { CourseScope, UNASSIGNED, knownLesson, scopeLessons, useCourseTrees, useScope } from '../../components/CourseScope';
+import { CourseScope, UNASSIGNED, knownLesson, scopeLessons, useCourseTrees, useScope, type ScopeCourse } from '../../components/CourseScope';
+import { LessonScopePicker, QuestionPicker, type PickChapter } from '../../components/QuestionPicker';
 import { Icon } from '../../components/Icon';
 import { BulkBar, Check, FilterPills, PillSelect, SearchBox, StatusTag, Toolbar, useSelection } from '../../components/Manage';
 import { Select } from '../../components/Select';
 
 interface BankItem {
   item_id: string; generation_id: string | null; status: string; edited: boolean; lesson_id: string | null; created_at: string;
+  lesson_title?: string; chapter_title?: string;
   question: string; type: string; difficulty: string; options?: string[] | null; correct_answer?: string; correct_index?: number | null; explanation?: string; sources?: string[];
 }
 interface TeachingSource { document_id: string; title: string; kind: 'video' | 'reading' | 'slide' | 'document' }
@@ -94,7 +96,7 @@ export function QuestionBank() {
   const [genOpen, setGenOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [edit, setEdit] = useState<BankItem | null>(null);
-  const [exportOpen, setExportOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState<false | { ids?: string[] }>(false);
 
   const setSt = async (it: BankItem, st: string) => {
     try { await api(`/ai/question-bank/${it.item_id}`, { method: 'PATCH', json: { status: st } }); bank.reload(); } catch (e) { toast(errorText(e), 'error'); }
@@ -111,6 +113,16 @@ export function QuestionBank() {
   const nSt = (s: string) => scoped.filter((q) => q.status === s).length;
   const rows = scoped.filter((q) => (!status || q.status === status) && (!q_ || q.question.toLowerCase().includes(q_.toLowerCase()))
     && (!typeF || q.type === typeF) && (!srcF || (srcF === 'ai' ? !!q.generation_id : !q.generation_id)));
+  // Đang xem cả khóa: xếp câu theo thứ tự chương → bài và tách nhóm từng bài (không để lẫn lộn).
+  const course = trees.data?.find((c) => c.course_id === scope.course);
+  const grouped = !!course && !scope.lesson;
+  const order = new Map((course?.lessons || []).map((l, i) => [l.code, i] as const));
+  const chapterOf = new Map((course?.chapters || []).flatMap((ch) => ch.lessons.map((l) => [l.code, ch.title] as const)));
+  if (grouped) rows.sort((a, b) => (order.get(a.lesson_id || '') ?? 1e9) - (order.get(b.lesson_id || '') ?? 1e9));
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const toggleGroup = (code: string) => setCollapsed((s) => { const n = new Set(s); if (n.has(code)) n.delete(code); else n.add(code); return n; });
+  const groupSize = new Map<string, number>();
+  for (const r of rows) groupSize.set(r.lesson_id || '', (groupSize.get(r.lesson_id || '') || 0) + 1);
   const sel = useSelection(rows.map((q) => q.item_id));
   const [open, setOpen] = useState<string | null>(null);
   const bulk = async (to: 'approved' | 'rejected') => {
@@ -125,7 +137,7 @@ export function QuestionBank() {
       <PageHeader title="Ngân hàng câu hỏi" sub="AI soạn câu hỏi từ tài liệu của bài, giáo viên sửa và duyệt. Bài kiểm tra cuối bài lấy từ các câu đã duyệt."
         actions={
           <div className="row" style={{ gap: 8 }}>
-            <Button variant="ghost" icon="doc" onClick={() => setExportOpen(true)}>Xuất đề</Button>
+            <Button variant="ghost" icon="doc" onClick={() => setExportOpen({})}>Xuất đề</Button>
             <Button variant="ghost" icon="plus" onClick={() => setCreateOpen(true)}>Tạo thủ công</Button>
             <Button icon="wand" onClick={() => setGenOpen(true)}>AI soạn câu hỏi</Button>
           </div>
@@ -157,15 +169,36 @@ export function QuestionBank() {
               <th>Câu hỏi</th><th>Bài</th><th>Loại</th><th>Nguồn</th><th>Trạng thái</th><th className="td-actions"><span className="sr-only">Thao tác</span></th>
             </tr></thead>
             <tbody>
-              {rows.map((q) => {
+              {rows.map((q, idx) => {
                 const isOpen = open === q.item_id;
+                const code = q.lesson_id || '';
+                const head = grouped && (idx === 0 || (rows[idx - 1].lesson_id || '') !== code);
+                const hidden = grouped && collapsed.has(code);
+                const groupIds = head ? rows.filter((r) => (r.lesson_id || '') === code).map((r) => r.item_id) : [];
                 return (
                   <Fragment key={q.item_id}>
+                    {head && (
+                      <tr className="qbank-group" onClick={() => toggleGroup(code)} aria-expanded={!hidden}>
+                        <td className="td-check" onClick={(e) => e.stopPropagation()}>
+                          <Check checked={groupIds.every((id) => sel.has(id))} label={`Chọn cả bài ${lessonTitle.get(code) || code}`}
+                            onChange={() => { const allOn = groupIds.every((id) => sel.has(id)); groupIds.forEach((id) => { if (sel.has(id) === allOn) sel.toggle(id); }); }} />
+                        </td>
+                        <td colSpan={6}>
+                          <span className="row" style={{ gap: 8, alignItems: 'center' }}>
+                            <Icon name={hidden ? 'chevronRight' : 'chevronDown'} size={16} />
+                            {chapterOf.get(code) && <span className="muted">{chapterOf.get(code)} ·</span>}
+                            {lessonTitle.get(code) || q.lesson_title || code || 'Chưa gắn bài'}
+                            <span className="muted">({groupSize.get(code)} câu)</span>
+                          </span>
+                        </td>
+                      </tr>
+                    )}
+                    {!hidden && <>
                     <tr id={`question-${q.item_id}`} className={`row-click ${sel.has(q.item_id) ? 'row-on' : ''}`} onClick={() => setOpen(isOpen ? null : q.item_id)} aria-expanded={isOpen}>
                       <td className="td-check"><Check checked={sel.has(q.item_id)} onChange={() => sel.toggle(q.item_id)} label={`Chọn câu: ${q.question}`} /></td>
                       <td className="td-main"><strong>{q.question}</strong>
                         <span className="td-sub">{[DIFF[q.difficulty] || q.difficulty, q.sources?.[0], q.edited ? 'đã sửa' : ''].filter(Boolean).join(' · ')}</span></td>
-                      <td>{q.lesson_id ? (lessonTitle.get(q.lesson_id) || q.lesson_id) : '—'}</td>
+                      <td>{q.lesson_id ? (lessonTitle.get(q.lesson_id) || q.lesson_title || q.lesson_id) : '—'}</td>
                       <td>{TYPE[q.type] || q.type}</td>
                       <td>{q.generation_id ? <StatusTag tone="ai"><Icon name="sparkle" size={13} />AI</StatusTag> : <StatusTag tone="muted">Thủ công</StatusTag>}</td>
                       <td>{q.status === 'approved' ? <StatusTag tone="ok">Đã duyệt</StatusTag> : q.status === 'rejected' ? <StatusTag tone="bad">Từ chối</StatusTag> : <StatusTag tone="wait">Chờ duyệt</StatusTag>}</td>
@@ -187,6 +220,7 @@ export function QuestionBank() {
                         </div>
                       </td></tr>
                     )}
+                    </>}
                   </Fragment>
                 );
               })}
@@ -198,9 +232,15 @@ export function QuestionBank() {
       <BulkBar count={sel.selected.length} noun="câu" onClear={sel.clear}>
         <Button size="sm" icon="check" onClick={() => bulk('approved')}>Duyệt</Button>
         <Button size="sm" variant="ghost" onClick={() => bulk('rejected')}>Từ chối</Button>
+        <Button size="sm" variant="ghost" icon="doc" onClick={() => {
+          const ok = sel.selected.filter((id) => everything.find((q) => q.item_id === id)?.status === 'approved');
+          if (ok.length < sel.selected.length) toast(`Chỉ xuất được câu đã duyệt (${ok.length}/${sel.selected.length} câu)`, ok.length ? 'success' : 'error');
+          if (ok.length) setExportOpen({ ids: ok });
+        }}>Xuất đề từ câu đã chọn</Button>
       </BulkBar>
       {genOpen && <GenerateDialog defaultLesson={lesson} onClose={() => setGenOpen(false)} onDone={(code) => { setGenOpen(false); setLesson(code); setStatus('draft'); bank.reload(); }} />}
-      {exportOpen && <ExportDialog defaultLesson={lesson} onClose={() => setExportOpen(false)} />}
+      {exportOpen && <ExportDialog courses={trees.data || []} defaultCourse={scope.course} defaultLesson={lesson} questions={everything}
+        presetIds={exportOpen.ids} onClose={() => setExportOpen(false)} />}
       {edit && <BankEditor item={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); bank.reload(); }} />}
       {createOpen && <ManualCreateDialog defaultLesson={lesson} onClose={() => setCreateOpen(false)} onSaved={() => { setCreateOpen(false); bank.reload(); toast('Đã tạo và duyệt câu hỏi mới', 'success'); }} />}
     </>
@@ -326,20 +366,46 @@ function BankEditor({ item, onClose, onSaved }: { item: BankItem; onClose: () =>
   );
 }
 
-/** Xuất đề kiểm tra từ các câu đã duyệt của bài: DOCX hoặc bản in (lưu PDF từ hộp thoại in của trình duyệt). */
-function ExportDialog({ defaultLesson, onClose }: { defaultLesson: string; onClose: () => void }) {
+/** Xuất đề kiểm tra (DOCX hoặc bản in → PDF). Ba cách lấy câu: mọi câu đã duyệt của các bài đã tick,
+ *  ngẫu nhiên N câu trong các bài đó, hoặc tự chọn từng câu. */
+function ExportDialog({ courses, defaultCourse, defaultLesson, questions, presetIds, onClose }: {
+  courses: ScopeCourse[]; defaultCourse: string; defaultLesson: string; questions: BankItem[]; presetIds?: string[]; onClose: () => void;
+}) {
   const toast = useToast();
-  const [lesson, setLesson] = useState(defaultLesson);
+  const approved = questions.filter((q) => q.status === 'approved');
+  const firstCourse = courses.find((c) => c.course_id === defaultCourse) || courses.find((c) => !!defaultLesson && c.lessonCodes.has(defaultLesson)) || courses[0];
+  const [courseId, setCourseId] = useState(firstCourse?.course_id || '');
+  const course = courses.find((c) => c.course_id === courseId);
+  const chapters: PickChapter[] = course?.chapters || [];
+  const [mode, setMode] = useState<'all' | 'random' | 'manual'>(presetIds?.length ? 'manual' : 'all');
+  const [lessons, setLessons] = useState<string[]>(defaultLesson && course?.lessonCodes.has(defaultLesson) ? [defaultLesson] : (course?.lessons.map((l) => l.code).filter(Boolean) || []));
+  const [ids, setIds] = useState<string[]>(presetIds || []);
+  const [pick, setPick] = useState(10);
   const [variants, setVariants] = useState(1);
   const [shuffle, setShuffle] = useState(false);
   const [answers, setAnswers] = useState(true);
   const [duration, setDuration] = useState(15);
   const [busy, setBusy] = useState<'docx' | 'html' | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const countOf = (code: string) => approved.filter((q) => q.lesson_id === code).length;
+  const pool = lessons.reduce((n, c) => n + countOf(c), 0);
+  // tự chọn: lấy được câu của mọi khóa (bộ lọc theo bài nằm trong ô chọn); câu ngoài khóa đang xem vẫn giữ nếu đã chọn sẵn
+  const courseQs = course ? approved.filter((q) => !!q.lesson_id && course.lessonCodes.has(q.lesson_id)) : approved;
+  const n = mode === 'manual' ? ids.length : mode === 'random' ? Math.min(pick, pool) : pool;
+  const canRun = mode === 'manual' ? ids.length > 0 : lessons.length > 0 && pool > 0 && (mode !== 'random' || pick <= pool);
+  const changeCourse = (id: string) => {
+    setCourseId(id);
+    const c = courses.find((x) => x.course_id === id);
+    setLessons(c?.lessons.map((l) => l.code).filter(Boolean) || []);
+  };
   const run = async (format: 'docx' | 'html') => {
     setBusy(format); setErr(null);
-    const qs = new URLSearchParams({ lesson_id: lesson, format, answers: String(answers), variants: String(variants),
-      shuffle: String(shuffle), ...(duration > 0 && { duration: String(duration) }) });
+    const lessonTitle = lessons.length === 1 ? course?.lessons.find((l) => l.code === lessons[0])?.title : undefined;
+    const qs = new URLSearchParams({ format, answers: String(answers), variants: String(variants), shuffle: String(shuffle),
+      ...(duration > 0 && { duration: String(duration) }),
+      ...(mode === 'manual' ? { ids: ids.join(',') } : { lesson_id: lessons.join(',') }),
+      ...(mode === 'random' && { pick: String(pick) }),
+      ...(!lessonTitle && course && { title: `Đề kiểm tra: ${course.title}` }) });
     try {
       const { blob, filename } = await apiBlob(`/ai/teacher/question-bank/export?${qs}`);
       const url = URL.createObjectURL(blob);
@@ -355,13 +421,35 @@ function ExportDialog({ defaultLesson, onClose }: { defaultLesson: string; onClo
     } catch (e) { setErr(errorText(e)); } finally { setBusy(null); }
   };
   return (
-    <Modal open onClose={onClose} title="Xuất đề kiểm tra" dismissable={!busy}>
+    <Modal open onClose={onClose} title="Xuất đề kiểm tra" wide dismissable={!busy}>
       <div className="modal-body">
-        <Field label="Bài học" hint="Chỉ lấy các câu đã duyệt của bài."><LessonSelect value={lesson} onChange={setLesson} /></Field>
+        <div className="form-grid">
+          <Field label="Khóa học">
+            <Select value={courseId} onChange={changeCourse}>
+              {courses.map((c) => <option key={c.course_id} value={c.course_id}>{c.title}</option>)}
+            </Select>
+          </Field>
+          <Field label="Cách lấy câu hỏi">
+            <div className="seg" role="group" aria-label="Cách lấy câu hỏi">
+              <button type="button" className={mode === 'all' ? 'on' : ''} aria-pressed={mode === 'all'} onClick={() => setMode('all')}>Tất cả câu</button>
+              <button type="button" className={mode === 'random' ? 'on' : ''} aria-pressed={mode === 'random'} onClick={() => setMode('random')}>Ngẫu nhiên</button>
+              <button type="button" className={mode === 'manual' ? 'on' : ''} aria-pressed={mode === 'manual'} onClick={() => setMode('manual')}>Tự chọn</button>
+            </div>
+          </Field>
+        </div>
+        {mode !== 'manual' && <>
+          {mode === 'random' && <Field label="Số câu lấy ngẫu nhiên" hint={`Phạm vi đang có ${pool} câu đã duyệt.`}>
+            <input type="number" min={1} max={200} value={pick} onChange={(e) => setPick(Number(e.target.value))} style={{ maxWidth: 140 }} />
+          </Field>}
+          <span className="field-label">Lấy từ các bài (chỉ câu đã duyệt)</span>
+          <LessonScopePicker chapters={chapters} value={lessons} onChange={setLessons} countOf={countOf} />
+          {mode === 'random' && pick > pool && pool > 0 && <p className="small" style={{ color: 'var(--red-text)' }}>Chỉ có {pool} câu trong phạm vi, hãy giảm số câu hoặc tick thêm bài.</p>}
+        </>}
+        {mode === 'manual' && <QuestionPicker chapters={chapters} questions={courseQs} value={ids} onChange={setIds} />}
         <div className="form-grid">
           <Field label="Số mã đề" hint="Nhiều mã đề: xáo thứ tự câu và lựa chọn.">
             <Select value={variants} onChange={(v) => setVariants(Number(v))}>
-              {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}</option>)}
+              {[1, 2, 3, 4].map((k) => <option key={k} value={k}>{k}</option>)}
             </Select>
           </Field>
           <Field label="Thời gian (phút)"><input type="number" min={0} max={300} value={duration} onChange={(e) => setDuration(Number(e.target.value))} /></Field>
@@ -371,10 +459,11 @@ function ExportDialog({ defaultLesson, onClose }: { defaultLesson: string; onClo
           {variants === 1 && <label className="check"><input type="checkbox" checked={shuffle} onChange={(e) => setShuffle(e.target.checked)} />Xáo câu hỏi</label>}
         </div>
         {err && <ErrorBox message={err} />}
-        <div className="row" style={{ justifyContent: 'flex-end' }}>
+        <div className="row" style={{ justifyContent: 'flex-end', alignItems: 'center' }}>
+          <span className="small muted" style={{ marginRight: 'auto' }}>Đề gồm {n} câu</span>
           <Button variant="ghost" onClick={onClose} disabled={!!busy}>Đóng</Button>
-          <Button variant="soft" icon="page" loading={busy === 'html'} disabled={!lesson || !!busy} onClick={() => run('html')}>In / PDF</Button>
-          <Button icon="doc" loading={busy === 'docx'} disabled={!lesson || !!busy} onClick={() => run('docx')}>Tải DOCX</Button>
+          <Button variant="soft" icon="page" loading={busy === 'html'} disabled={!canRun || !!busy} onClick={() => run('html')}>In / PDF</Button>
+          <Button icon="doc" loading={busy === 'docx'} disabled={!canRun || !!busy} onClick={() => run('docx')}>Tải DOCX</Button>
         </div>
       </div>
     </Modal>

@@ -1,5 +1,6 @@
 """Học tập: cây khóa học + trạng thái mở khóa, tiến độ từng mục, XP / chuỗi ngày / bảng xếp hạng, bài kiểm tra cuối bài."""
 import random
+import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -246,7 +247,8 @@ def _item_meta_text(item: LessonItem) -> str:
         words = len((item.content_md or "").split())
         return f"Bài đọc · {max(1, round(words / 200))} phút"
     m = item.meta or {}
-    return f"Kiểm tra · {m.get('count', 5)} câu · cần {int(m.get('pass_ratio', 0.8) * 100)}%"
+    pick = " chọn sẵn" if m.get("pick_mode") == "manual" else ""
+    return f"Kiểm tra · {_quiz_count(item)} câu{pick} · cần {int(m.get('pass_ratio', 0.8) * 100)}%"
 
 
 def item_summary(item: LessonItem, prog: ItemProgress | None, status: str) -> dict:
@@ -362,7 +364,7 @@ def item_detail(db: Session, user: Principal, item: LessonItem) -> dict:
         out["reading"] = {"content_md": item.content_md or "", "document_id": str(item.document_id) if item.document_id else None}
     else:
         m = item.meta or {}
-        out["quiz"] = {"count": m.get("count", 5), "pass_ratio": m.get("pass_ratio", 0.8),
+        out["quiz"] = {"count": _quiz_count(item), "pick_mode": m.get("pick_mode") or "random", "pass_ratio": m.get("pass_ratio", 0.8),
                        "time_limit_minutes": m.get("time_limit_minutes"), "available": _quiz_pool_size(db, item),
                        "open_at": m.get("open_at"), "close_at": m.get("close_at"), "window": quiz_window_state(item)}
     return out
@@ -435,15 +437,30 @@ def ensure_can_manage_course(user: Principal, course: Course) -> None:
 # Kiểm tra cuối bài (lấy từ ngân hàng câu hỏi đã duyệt của bài)
 # ----------------------------------------------------------------------------
 
+def _quiz_pool_query(db: Session, item: LessonItem):
+    """Câu đã duyệt mà bài kiểm tra được lấy: các câu giáo viên tự chọn, hoặc ngân hàng của các bài nguồn."""
+    m = item.meta or {}
+    q = db.query(QuestionBankItem).filter(QuestionBankItem.status == "approved")
+    if m.get("pick_mode") == "manual":
+        ids = [parse_uuid(x, "question_ids") for x in (m.get("question_ids") or [])]
+        return q.filter(QuestionBankItem.id.in_(ids or [uuid.uuid4()]))
+    codes = m.get("source_lessons") or [item.lesson.code]
+    return q.filter(QuestionBankItem.lesson_id.in_(codes))
+
+
 def _quiz_pool(db: Session, item: LessonItem) -> list[QuestionBankItem]:
-    return (db.query(QuestionBankItem).filter(QuestionBankItem.lesson_id == item.lesson.code,
-                                              QuestionBankItem.status == "approved")
-            .order_by(QuestionBankItem.created_at).all())
+    return _quiz_pool_query(db, item).order_by(QuestionBankItem.created_at).all()
 
 
 def _quiz_pool_size(db: Session, item: LessonItem) -> int:
-    return db.query(func.count(QuestionBankItem.id)).filter(QuestionBankItem.lesson_id == item.lesson.code,
-                                                            QuestionBankItem.status == "approved").scalar() or 0
+    return _quiz_pool_query(db, item).count()
+
+
+def _quiz_count(item: LessonItem) -> int:
+    m = item.meta or {}
+    if m.get("pick_mode") == "manual":
+        return len(m.get("question_ids") or [])
+    return int(m.get("count", 5))
 
 
 def _question_weights(db: Session, user: Principal, pool: list[QuestionBankItem]) -> list[float]:
@@ -496,9 +513,13 @@ def start_quiz(db: Session, user: Principal, item: LessonItem) -> dict:
     pool = _quiz_pool(db, item)
     if not pool:
         raise AppError(409, "QUIZ_EMPTY", "Giáo viên chưa duyệt câu hỏi nào cho bài này.")
-    count = int((item.meta or {}).get("count", 5))
+    count = _quiz_count(item)
     rnd = random.Random(f"{user.user_id}:{item.id}:{utcnow().timestamp()}")
-    chosen = _adaptive_sample(db, user, pool, min(count, len(pool)), rnd)
+    if (item.meta or {}).get("pick_mode") == "manual":  # đề cố định: đủ các câu đã chọn, chỉ xáo thứ tự
+        chosen = list(pool)
+        rnd.shuffle(chosen)
+    else:
+        chosen = _adaptive_sample(db, user, pool, min(count, len(pool)), rnd)
     limit = (item.meta or {}).get("time_limit_minutes")
     now = utcnow()
     deadline = now + timedelta(minutes=limit) if limit else None

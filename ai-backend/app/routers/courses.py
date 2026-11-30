@@ -1,5 +1,6 @@
 """API soạn khóa học cho giáo viên: khóa / chương / bài / mục, ảnh bìa, lớp dùng khóa, bài nộp của lớp."""
 import mimetypes
+from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Request, UploadFile
 from pydantic import BaseModel, Field
@@ -281,6 +282,10 @@ class ItemIn(BaseModel):
     time_limit_minutes: int | None = None  # bài kiểm tra có giờ: 0 = không giới hạn
     open_at: str | None = None  # lịch làm bài (ISO-8601); "" = bỏ lịch
     close_at: str | None = None
+    # bài kiểm tra: random = lấy ngẫu nhiên `count` câu từ các bài nguồn; manual = đúng các câu đã chọn
+    pick_mode: Literal["random", "manual"] | None = None
+    source_lessons: list[str] | None = Field(default=None, max_length=200)  # mã bài; [] = chỉ bài hiện tại
+    question_ids: list[str] | None = Field(default=None, max_length=100)
 
 
 @router.post("/lessons/{lesson_id}/items")

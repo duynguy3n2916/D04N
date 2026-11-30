@@ -130,21 +130,32 @@ def list_bank(db: Session, user: Principal, lesson_id=None, status=None, limit: 
         q = q.filter(QuestionBankItem.lesson_id == lesson_id)
     if status:
         q = q.filter(QuestionBankItem.status == status)
-    return [_bank_to_dict(i) for i in q.order_by(QuestionBankItem.created_at.desc()).limit(limit).all()]
+    rows = q.order_by(QuestionBankItem.created_at.desc()).limit(limit).all()
+    # tên bài / chương / khóa để giao diện nhóm câu hỏi theo từng bài thay vì để lẫn lộn
+    codes = {i.lesson_id for i in rows if i.lesson_id}
+    where: dict[str, dict] = {}
+    if codes:
+        for ls in db.query(Lesson).filter(Lesson.code.in_(codes)).all():
+            ch = ls.chapter
+            where[ls.code] = {"lesson_title": ls.title, "chapter_title": ch.title, "course_title": ch.course.title,
+                              "course_id": str(ch.course_id)}
+    return [{**_bank_to_dict(i), **where.get(i.lesson_id or "", {})} for i in rows]
 
 
-def bank_payloads(db: Session, user: Principal, *, lesson_id=None, item_ids=None, status: str | None = "approved") -> list[dict]:
+def bank_payloads(db: Session, user: Principal, *, lesson_id=None, lesson_ids: list[str] | None = None, item_ids=None,
+                  status: str | None = "approved") -> list[dict]:
     """Nội dung câu hỏi để xuất đề (cùng quy tắc quyền với list_bank), theo thứ tự tạo."""
     q = db.query(QuestionBankItem)
     if not user.is_admin:
         q = q.filter(QuestionBankItem.teacher_id == user.user_id)
-    if lesson_id:
-        q = q.filter(QuestionBankItem.lesson_id == lesson_id)
+    codes = [*(lesson_ids or []), *([lesson_id] if lesson_id else [])]
+    if codes:
+        q = q.filter(QuestionBankItem.lesson_id.in_(codes))
     if item_ids:
         q = q.filter(QuestionBankItem.id.in_(item_ids))
     if status:
         q = q.filter(QuestionBankItem.status == status)
-    return [i.payload or {} for i in q.order_by(QuestionBankItem.created_at).limit(200).all()]
+    return [i.payload or {} for i in q.order_by(QuestionBankItem.created_at).limit(500).all()]
 
 
 def update_bank_item(db: Session, user: Principal, item_id, payload: dict | None, status: str | None) -> dict:

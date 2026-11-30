@@ -1,3 +1,4 @@
+import random
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -140,7 +141,7 @@ def update_generation_status(generation_id: str, status: str | None = Query(defa
 @router.get("/teacher/question-bank")
 def list_question_bank(lesson_id: str | None = None, status: str | None = None,
                        user: Principal = Depends(require_teacher), db: Session = Depends(get_db)):
-    return question_gen.list_bank(db, user, lesson_id=clean_id(lesson_id), status=status)
+    return question_gen.list_bank(db, user, lesson_id=clean_id(lesson_id), status=status, limit=2000)
 
 
 @router.get("/teacher/question-bank/export")
@@ -150,17 +151,26 @@ def export_question_bank(lesson_id: str | None = None, ids: str | None = None,
                          answers: bool = True, variants: int = Query(default=1, ge=1, le=4), shuffle: bool = False,
                          duration: int | None = Query(default=None, ge=1, le=300),
                          title: str | None = Query(default=None, max_length=200),
+                         pick: int | None = Query(default=None, ge=1, le=200),
                          user: Principal = Depends(require_teacher), db: Session = Depends(get_db)):
-    """Xuất đề kiểm tra: DOCX, hoặc HTML để in / lưu PDF. Mặc định lấy các câu đã duyệt của bài."""
-    lesson_id = clean_id(lesson_id)
+    """Xuất đề kiểm tra: DOCX, hoặc HTML để in / lưu PDF. Mặc định lấy các câu đã duyệt của bài.
+
+    lesson_id có thể là nhiều mã bài cách nhau bằng dấu phẩy (cả chương); ids = các câu giáo viên tự chọn;
+    pick = lấy ngẫu nhiên đúng chừng ấy câu từ phạm vi trên.
+    """
+    codes = [c for c in (clean_id(x.strip()) for x in (lesson_id or "").split(",")) if c]
     item_ids = [parse_uuid(x.strip(), "ids") for x in (ids or "").split(",") if x.strip()]
-    if not lesson_id and not item_ids:
+    if not codes and not item_ids:
         raise AppError(400, "INVALID_EXPORT", "Cần lesson_id hoặc danh sách ids câu hỏi.")
-    payloads = question_gen.bank_payloads(db, user, lesson_id=lesson_id, item_ids=item_ids or None,
+    payloads = question_gen.bank_payloads(db, user, lesson_ids=codes or None, item_ids=item_ids or None,
                                           status=None if status == "all" else status)
     if not payloads:
         raise AppError(404, "NO_QUESTIONS", "Không có câu hỏi phù hợp để xuất (cần duyệt câu hỏi trước).")
-    lesson = db.query(Lesson).filter(Lesson.code == lesson_id).first() if lesson_id else None
+    if pick:
+        if pick > len(payloads):
+            raise AppError(400, "NOT_ENOUGH_QUESTIONS", f"Chỉ có {len(payloads)} câu phù hợp, không đủ {pick} câu.")
+        payloads = random.sample(payloads, pick)
+    lesson = db.query(Lesson).filter(Lesson.code == codes[0]).first() if len(codes) == 1 else None
     doc_title = title or (f"Đề kiểm tra: {lesson.title}" if lesson else "Đề kiểm tra")
     content, media_type, ext = quiz_export.export(payloads, title=doc_title, fmt=format, include_answers=answers,
                                                   variants=variants, shuffle=shuffle, duration_minutes=duration)

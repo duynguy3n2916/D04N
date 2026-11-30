@@ -3,12 +3,13 @@ import { PageHeader } from '../../components/AppShell';
 import { Icon } from '../../components/Icon';
 import { Markdown } from '../../components/Markdown';
 import { PillSelect } from '../../components/Manage';
-import { Badge, Button, confirmDialog, Empty, ErrorBox, Field, IconButton, Modal, Spinner, useToast } from '../../components/ui';
+import { Button, confirmDialog, Empty, ErrorBox, Field, IconButton, Modal, Spinner, useToast } from '../../components/ui';
 import { api, errorText, mediaUrl, pollJob, type ClassInfo, type ItemType } from '../../lib/api';
 import { useAsync } from '../../lib/hooks';
 import { Link, navigate } from '../../lib/router';
 import { TYPE_ICON, TYPE_LABEL } from '../Learn';
 import { ManualCreateDialog } from '../../components/ManualCreateDialog';
+import { LessonScopePicker, QuestionPicker, type PickChapter } from '../../components/QuestionPicker';
 
 interface AdminItem { item_id: string; type: ItemType; title: string; position: number; video_id: string | null; document_id: string | null; meta: any; has_content: boolean }
 interface AdminLesson { lesson_id: string; code: string; title: string; description?: string; items: AdminItem[] }
@@ -628,12 +629,18 @@ function ItemDialog({ course, lesson, item, onClose, onSaved }: { course: AdminC
   const [upload, setUpload] = useState<string | null>(null);
 
   const [quizTab, setQuizTab] = useState<'general' | 'questions'>('general');
-  const bank = useAsync((s) => (type === 'quiz' ? api<BankQuestionItem[]>('/ai/teacher/question-bank', { signal: s }) : Promise.resolve([] as BankQuestionItem[])), [type]);
-
-  // Lọc ra danh sách câu hỏi đã duyệt thuộc bài học hiện tại (khớp theo mã code hoặc lesson_id)
-  const approvedQuestions = bank.data?.filter(
-    (q) => (q.lesson_id === lesson.code || q.lesson_id === lesson.lesson_id) && q.status === 'approved'
-  ) || [];
+  const bank = useAsync((s) => (type === 'quiz' ? api<BankQuestionItem[]>('/ai/teacher/question-bank?status=approved', { signal: s }) : Promise.resolve([] as BankQuestionItem[])), [type]);
+  // Cách lấy câu: ngẫu nhiên từ các bài nguồn (mặc định bài này), hoặc giáo viên tự chọn từng câu.
+  const [pickMode, setPickMode] = useState<'random' | 'manual'>(item?.meta?.pick_mode === 'manual' ? 'manual' : 'random');
+  const [sourceLessons, setSourceLessons] = useState<string[]>(item?.meta?.source_lessons?.length ? item.meta.source_lessons : [lesson.code]);
+  const [questionIds, setQuestionIds] = useState<string[]>(item?.meta?.question_ids || []);
+  const pickChapters: PickChapter[] = course.chapters.map((ch) => ({ title: ch.title, lessons: ch.lessons.map((l) => ({ code: l.code, title: l.title })) }));
+  const courseCodes = new Set(pickChapters.flatMap((ch) => ch.lessons.map((l) => l.code)));
+  // chỉ câu đã duyệt thuộc các bài của khóa này
+  const courseQuestions = (bank.data || []).filter((q) => q.status === 'approved' && !!q.lesson_id && courseCodes.has(q.lesson_id));
+  const countOf = (code: string) => courseQuestions.filter((q) => q.lesson_id === code).length;
+  const poolSize = sourceLessons.reduce((n, c) => n + countOf(c), 0);
+  const pickedCount = questionIds.filter((id) => courseQuestions.some((q) => q.item_id === id)).length;
 
   const [uploadingVideo, setUploadingVideo] = useState(false);
   const videoFileRef = useRef<HTMLInputElement>(null);
@@ -700,13 +707,18 @@ function ItemDialog({ course, lesson, item, onClose, onSaved }: { course: AdminC
     } catch (e) { setUpload('Lỗi: ' + errorText(e)); }
   };
 
-  const valid = !!title.trim() && (type !== 'video' || !!videoId) && (type !== 'slide' || !!docId) && (type !== 'reading' || content.trim().length >= 20);
+  const valid = !!title.trim() && (type !== 'video' || !!videoId) && (type !== 'slide' || !!docId) && (type !== 'reading' || content.trim().length >= 20)
+    && (type !== 'quiz' || (pickMode === 'manual' ? (bank.data ? pickedCount : questionIds.length) > 0 : sourceLessons.length > 0));
   const save = async () => {
     const body: any = { type, title: title.trim() };
     if (type === 'video') body.video_id = videoId;
     if (type === 'slide') { body.document_id = docId; body.notes = notes; }
     if (type === 'reading') body.content_md = content;
-    if (type === 'quiz') { body.count = count; body.pass_ratio = passPct / 100; body.time_limit_minutes = timeLimit; body.open_at = openAt ? new Date(openAt).toISOString() : ''; body.close_at = closeAt ? new Date(closeAt).toISOString() : ''; }
+    if (type === 'quiz') {
+      body.pick_mode = pickMode;
+      if (pickMode === 'manual') body.question_ids = bank.data ? questionIds.filter((id) => courseQuestions.some((q) => q.item_id === id)) : questionIds; else { body.source_lessons = sourceLessons; body.count = count; }
+    }
+    if (type === 'quiz') { body.pass_ratio = passPct / 100; body.time_limit_minutes = timeLimit; body.open_at = openAt ? new Date(openAt).toISOString() : ''; body.close_at = closeAt ? new Date(closeAt).toISOString() : ''; }
     onSaved(item
       ? await api<AdminCourse>(`/ai/items/${item.item_id}`, { method: 'PATCH', json: body })
       : await api<AdminCourse>(`/ai/lessons/${lesson.lesson_id}/items`, { json: body }));
@@ -748,7 +760,7 @@ function ItemDialog({ course, lesson, item, onClose, onSaved }: { course: AdminC
             className={quizTab === 'questions' ? 'on' : ''}
             onClick={() => setQuizTab('questions')}
           >
-            Danh sách câu hỏi ({approvedQuestions.length})
+            Chọn câu hỏi ({pickMode === 'manual' ? `${questionIds.length} câu chọn sẵn` : `ngẫu nhiên ${count}/${poolSize}`})
           </button>
         </div>
       )}
@@ -823,7 +835,6 @@ function ItemDialog({ course, lesson, item, onClose, onSaved }: { course: AdminC
       {type === 'quiz' && quizTab === 'general' && (
         <>
           <div className="form-grid">
-            <Field label="Số câu mỗi lượt"><input type="number" min={1} max={20} value={count} onChange={(e) => setCount(Number(e.target.value))} /></Field>
             <Field label="Ngưỡng qua bài (%)"><input type="number" min={10} max={100} step={5} value={passPct} onChange={(e) => setPassPct(Number(e.target.value))} /></Field>
             <Field label="Giới hạn thời gian (phút)" hint="0 = không giới hạn. Hết giờ bài tự nộp."><input type="number" min={0} max={240} value={timeLimit} onChange={(e) => setTimeLimit(Number(e.target.value))} /></Field>
           </div>
@@ -832,85 +843,38 @@ function ItemDialog({ course, lesson, item, onClose, onSaved }: { course: AdminC
             <Field label="Đóng lúc" hint="Để trống = không hạn chót."><input type="datetime-local" value={closeAt} onChange={(e) => setCloseAt(e.target.value)} /></Field>
           </div>
           <p className="muted small" style={{ fontWeight: 700 }}>
-            Câu hỏi lấy ngẫu nhiên từ ngân hàng câu hỏi <b>đã duyệt</b> của bài {lesson.code}. Sinh và duyệt câu hỏi ở mục <Link to="/teach/questions">Câu hỏi</Link>.
+            {pickMode === 'manual'
+              ? <>Đề gồm đúng <b>{questionIds.length} câu</b> bạn đã chọn; học sinh làm đủ các câu, thứ tự được xáo.</>
+              : <>Mỗi lượt lấy ngẫu nhiên <b>{count} câu</b> trong {poolSize} câu đã duyệt của {sourceLessons.length === 1 && sourceLessons[0] === lesson.code ? 'bài này' : `${sourceLessons.length} bài đã chọn`}.</>}
+            {' '}<button type="button" className="linkbtn" onClick={() => setQuizTab('questions')}>Đổi cách chọn câu</button>
           </p>
         </>
       )}
 
-      {/* QUIZ - TAB DANH SÁCH CÂU HỎI */}
+      {/* QUIZ - TAB CHỌN CÂU HỎI */}
       {type === 'quiz' && quizTab === 'questions' && (
-        <div className="col" style={{ gap: 12, minHeight: 250, maxHeight: 420, overflowY: 'auto', padding: '4px' }}>
-          {bank.loading && <Spinner />}
+        <div className="col" style={{ gap: 12 }}>
+          <div className="seg" role="group" aria-label="Cách lấy câu hỏi" style={{ alignSelf: 'flex-start' }}>
+            <button type="button" className={pickMode === 'random' ? 'on' : ''} aria-pressed={pickMode === 'random'} onClick={() => setPickMode('random')}>Ngẫu nhiên mỗi lượt</button>
+            <button type="button" className={pickMode === 'manual' ? 'on' : ''} aria-pressed={pickMode === 'manual'} onClick={() => setPickMode('manual')}>Tự chọn câu</button>
+          </div>
+          {bank.loading && !bank.data && <Spinner />}
           {bank.error && <ErrorBox message={bank.error} onRetry={bank.reload} />}
-          {!bank.loading && approvedQuestions.length === 0 && (
-            <Empty title="Chưa có câu hỏi nào">
-              Bài học này chưa có câu hỏi nào được duyệt vào bài kiểm tra. Hãy bấm biểu tượng dấu cộng (+) ở mục học này ngoài giao diện để thêm câu hỏi.
-            </Empty>
-          )}
-          {approvedQuestions.map((q, idx) => (
-            <div
-              key={q.item_id}
-              className="col" // Gỡ bỏ class "card" ở đây để sửa lỗi cắt chữ
-              style={{
-                padding: 16,
-                gap: 8,
-                background: 'var(--bg-soft)',
-                border: '1px solid var(--border)', // Thêm viền thay cho card
-                borderRadius: 8,
-                cursor: 'pointer', // Đổi con trỏ chuột thành hình bàn tay
-                transition: 'border-color 0.2s, background 0.2s'
-              }}
-              title="Nhấn để xem và sửa chi tiết trong Ngân hàng câu hỏi"
-              // Hiệu ứng hover đơn giản
-              onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--green)'; e.currentTarget.style.background = 'var(--bg)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.background = 'var(--bg-soft)'; }}
-              // Sự kiện click điều hướng và truyền dữ liệu qua URL
-              onClick={() => {
-                const targetLesson = lesson.code || lesson.lesson_id;
-                navigate(`/teach/questions?lesson=${targetLesson}&focus=${q.item_id}`);
-                onClose(); // Đóng modal hiện tại
-              }}
-            >
-              <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <strong style={{ fontSize: 14, lineHeight: 1.5 }}>
-                  Câu {idx + 1}: {q.question}
-                </strong>
-                {q.difficulty && (
-                  <Badge tone={q.difficulty === 'easy' ? 'green' : q.difficulty === 'hard' ? 'red' : 'blue'}>
-                    {q.difficulty === 'easy' ? 'Dễ' : q.difficulty === 'hard' ? 'Khó' : 'Vừa'}
-                  </Badge>
-                )}
-              </div>
-
-              {Array.isArray(q.options) && q.options.length > 0 && (
-                <div className="col" style={{ gap: 6, paddingLeft: 8, marginTop: 4 }}>
-                  {q.options.map((opt, oIdx) => {
-                    const isCorrect = opt === q.answer;
-                    return (
-                      <div
-                        key={oIdx}
-                        className="row"
-                        style={{
-                          fontSize: 13,
-                          color: isCorrect ? 'var(--green)' : undefined,
-                          fontWeight: isCorrect ? 700 : 400
-                        }}
-                      >
-                        <span style={{ minWidth: 24 }}>{String.fromCharCode(65 + oIdx)}.</span>
-                        <span>{opt} {isCorrect && '✓ (Đáp án đúng)'}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {q.explanation && (
-                <div className="small muted" style={{ fontStyle: 'italic', borderTop: '1px dashed var(--border)', paddingTop: 8, marginTop: 4 }}>
-                  Giải thích: {q.explanation}
-                </div>
-              )}
+          {bank.data && pickMode === 'random' && <>
+            <p className="small muted" style={{ margin: 0 }}>Mỗi học sinh nhận một bộ câu khác nhau, lấy ngẫu nhiên từ các câu <b>đã duyệt</b> của những bài được tick (ưu tiên câu học sinh hay sai). Tick cả chương để ôn tập chương.</p>
+            <div className="form-grid">
+              <Field label="Số câu mỗi lượt" hint={poolSize < count ? `Phạm vi chỉ có ${poolSize} câu, học sinh sẽ làm ${poolSize} câu.` : `Phạm vi đang có ${poolSize} câu đã duyệt.`}>
+                <input type="number" min={1} max={30} value={count} onChange={(e) => setCount(Number(e.target.value))} />
+              </Field>
             </div>
-          ))}
+            <LessonScopePicker chapters={pickChapters} value={sourceLessons} onChange={setSourceLessons} countOf={countOf} />
+            {!sourceLessons.length && <p className="small" style={{ color: 'var(--red-text)' }}>Chọn ít nhất một bài.</p>}
+          </>}
+          {bank.data && pickMode === 'manual' && <>
+            <p className="small muted" style={{ margin: 0 }}>Tick đúng những câu muốn đưa vào đề (lấy được từ mọi bài trong khóa). Có thể bấm “Chọn” để máy chọn ngẫu nhiên hộ rồi sửa lại.</p>
+            <QuestionPicker chapters={pickChapters} questions={courseQuestions} value={questionIds} onChange={setQuestionIds} />
+            {pickedCount < questionIds.length && <p className="small muted">{questionIds.length - pickedCount} câu đã chọn trước đây không còn ở trạng thái đã duyệt và sẽ bị bỏ khi lưu.</p>}
+          </>}
         </div>
       )}
     </FormModal>

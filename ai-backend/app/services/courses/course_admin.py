@@ -6,10 +6,11 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.core.security import Principal, ensure_class_access
-from app.core.utils import generate_code
+from app.core.utils import generate_code, parse_uuid
 from app.models.documents import AIDocument
 from app.models.learning import Chapter, Course, Lesson, LessonItem, MediaVideo
 from app.models.transcript import VideoTranscript
+from app.models.video_question import QuestionBankItem
 from app.services.courses.learning import ITEM_TYPES, cover_url, ensure_can_manage_course
 from app.services.media.object_store import get_store
 from app.services.media.storage import safe_extension, save_upload, sha256_text
@@ -202,7 +203,52 @@ def _apply_item_fields(db: Session, item: LessonItem, data: dict) -> None:
         if "time_limit_minutes" in data:  # 0 hoặc None = không giới hạn thời gian (kiểu đề thi)
             tl = data.get("time_limit_minutes") or 0
             meta["time_limit_minutes"] = max(1, min(240, int(tl))) if tl else None
+        _apply_quiz_pick(db, item, meta, data)
         item.meta = meta
+
+
+def _apply_quiz_pick(db: Session, item: LessonItem, meta: dict, data: dict) -> None:
+    """Cách lấy câu hỏi của bài kiểm tra.
+
+    - random (mặc định): mỗi lượt lấy ngẫu nhiên `count` câu đã duyệt từ các bài trong `source_lessons`
+      (để trống = chỉ bài chứa bài kiểm tra). Giáo viên có thể chọn cả chương hoặc nhiều bài của khóa.
+    - manual: giáo viên tự chọn đúng các câu trong `question_ids`; học sinh làm đủ các câu đó (xáo thứ tự).
+    """
+    mode = data.get("pick_mode")
+    if mode is None and data.get("question_ids") is None and data.get("source_lessons") is None:
+        return
+    mode = mode or meta.get("pick_mode") or "random"
+    if mode not in ("random", "manual"):
+        raise AppError(400, "INVALID_PICK_MODE", "pick_mode phải là random hoặc manual.")
+    course_codes = {ls.code for ch in item.lesson.chapter.course.chapters for ls in ch.lessons}
+    meta["pick_mode"] = mode
+    if mode == "random":
+        src = data["source_lessons"] if data.get("source_lessons") is not None else meta.get("source_lessons") or []
+        codes = [c for c in dict.fromkeys(src) if c]
+        bad = [c for c in codes if c not in course_codes]
+        if bad:
+            raise AppError(400, "INVALID_SOURCE_LESSON", f"Bài {', '.join(bad)} không thuộc khóa học này.")
+        meta["source_lessons"] = codes if codes and codes != [item.lesson.code] else []
+        meta.pop("question_ids", None)
+        return
+    raw = data.get("question_ids") if data.get("question_ids") is not None else meta.get("question_ids") or []
+    ids = list(dict.fromkeys(str(x) for x in raw))
+    if not ids:
+        raise AppError(400, "NO_QUESTIONS_PICKED", "Hãy chọn ít nhất một câu hỏi cho bài kiểm tra.")
+    if len(ids) > 100:
+        raise AppError(400, "TOO_MANY_QUESTIONS", "Một bài kiểm tra tối đa 100 câu.")
+    uuids = [parse_uuid(x, "question_ids") for x in ids]
+    found = {str(q.id): q for q in db.query(QuestionBankItem).filter(QuestionBankItem.id.in_(uuids)).all()}
+    missing = [x for x in ids if x not in found]
+    if missing:
+        raise AppError(400, "UNKNOWN_QUESTION", f"Không tìm thấy {len(missing)} câu hỏi đã chọn.")
+    if any(q.status != "approved" for q in found.values()):
+        raise AppError(400, "QUESTION_NOT_APPROVED", "Chỉ chọn được câu hỏi đã duyệt.")
+    if any(q.lesson_id not in course_codes for q in found.values()):
+        raise AppError(400, "QUESTION_OTHER_COURSE", "Câu hỏi đã chọn phải thuộc một bài của khóa học này.")
+    meta["question_ids"] = ids
+    meta["count"] = len(ids)
+    meta.pop("source_lessons", None)
 
 
 def link_video_sources(db: Session, video_id: str, lesson: Lesson) -> None:

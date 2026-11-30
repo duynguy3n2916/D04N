@@ -691,3 +691,17 @@ html::-webkit-scrollbar, .sidenav::-webkit-scrollbar { display: none; }
 .mf-dot-ok { background: var(--ok); }
 .mf-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 560px) { .mf-two { grid-template-columns: 1fr; } .mf-course { padding: 14px; } }
+
+/* Chọn câu hỏi cho đề kiểm tra (QuestionPicker / LessonScopePicker) */
+.qp-list, .qp-scope { display: flex; flex-direction: column; gap: 10px; max-height: 380px; overflow-y: auto; padding: 2px; }
+.qp-group, .qp-scope-ch { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-soft); padding: 6px 10px 8px; display: flex; flex-direction: column; gap: 2px; }
+.qp-group-head, .qp-scope-head { font-weight: 700; padding: 4px 0; border-bottom: 1px solid var(--line); margin-bottom: 2px; }
+.qp-group-head > span:nth-of-type(1), .qp-scope-head > span:nth-of-type(1), .qp-scope-lesson > span:nth-of-type(1) { flex: 1; }
+.qp-q, .qp-scope-lesson { font-weight: 400; font-size: 14px; align-items: flex-start; padding: 5px 4px; border-radius: 8px; }
+.qp-scope-lesson { padding-left: 26px; }
+.qp-q input { margin-top: 2px; flex: none; }
+.qp-q.on { background: var(--brand-soft); }
+.qp-q-text { flex: 1; line-height: 1.45; }
+.qp-random { background: var(--bg-soft); border-radius: var(--radius-sm); padding: 8px 10px; flex-wrap: wrap; }
+.qbank-group td { background: var(--t-wash); font-weight: 700; padding-top: 10px; padding-bottom: 10px; cursor: pointer; }
+.qbank-group td .muted { font-weight: 400; }
