@@ -6,4 +6,6 @@ export interface ItemProps {
   onCompleted: (xp?: number) => void;
   /** mở mục tiếp theo trong bài (null nếu là mục cuối) */
   goNext: (() => void) | null;
+  /** Nhãn nút đi tiếp: "Mục tiếp theo" / "Bài tiếp theo" / "Sang chương tiếp theo". */
+  nextLabel: string;
 }

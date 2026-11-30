@@ -316,11 +316,22 @@ def course_tree(db: Session, user: Principal, course: Course) -> dict:
 def lesson_view(db: Session, user: Principal, lesson: Lesson) -> dict:
     course = lesson.chapter.course
     tree = course_tree(db, user, course)
-    lesson_node = next(ls for ch in tree["chapters"] for ls in ch["lessons"] if ls["lesson_id"] == str(lesson.id))
+    flat = [(ch, ls) for ch in tree["chapters"] for ls in ch["lessons"]]
+    pos = next(i for i, (_, ls) in enumerate(flat) if ls["lesson_id"] == str(lesson.id))
+    cur_ch, lesson_node = flat[pos]
+    # Bài kế tiếp (bỏ qua bài rỗng), có thể nằm ở chương sau — để nút "Bài tiếp theo" cuối bài.
+    next_lesson = None
+    for ch, ls in flat[pos + 1:]:
+        if ls["items"]:
+            next_lesson = {"lesson_id": ls["lesson_id"], "title": ls["title"], "chapter_title": ch["title"],
+                           "new_chapter": ch["chapter_id"] != cur_ch["chapter_id"],
+                           "first_item_id": next((it["item_id"] for it in ls["items"] if it["status"] != "done"),
+                                                 ls["items"][0]["item_id"])}
+            break
     return {"lesson_id": str(lesson.id), "code": lesson.code, "title": lesson.title, "description": lesson.description,
             "chapter_title": lesson.chapter.title, "course_id": str(course.id), "course_title": course.title,
             "items": lesson_node["items"], "items_total": lesson_node["items_total"],
-            "items_done": lesson_node["items_done"],
+            "items_done": lesson_node["items_done"], "next_lesson": next_lesson,
             "flashcards_unlocked": user.is_teacher or 0 < lesson_node["items_done"] == lesson_node["items_total"]}
 
 

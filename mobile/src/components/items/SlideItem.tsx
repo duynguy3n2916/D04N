@@ -9,7 +9,7 @@ import type { ItemProps } from './types';
 interface TextSlide { page: number | null; title: string | null; text: string }
 
 /** Slide trên điện thoại: hiện chữ từng trang (backend tách chữ từ PDF/PPTX), có nút mở file gốc. */
-export function SlideItem({ item, onCompleted, goNext }: ItemProps) {
+export function SlideItem({ item, onCompleted, goNext, nextLabel }: ItemProps) {
   const s = item.slide || ({} as NonNullable<typeof item.slide>);
   const [slides, setSlides] = useState<TextSlide[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +56,7 @@ export function SlideItem({ item, onCompleted, goNext }: ItemProps) {
       {!!s.notes && <Card><Text style={{ fontWeight: '700', color: C.ink }}>Ghi chú của giáo viên</Text><Muted>{s.notes}</Muted></Card>}
       <View style={{ gap: 8, marginTop: 8 }}>
         {!!s.file_path && <Button variant="ghost" icon="open-outline" title="Mở file slide gốc" onPress={() => Linking.openURL(mediaUrl(s.file_path!))} />}
-        {goNext && page >= n && <Button icon="arrow-forward" title="Mục tiếp theo" onPress={goNext} />}
+        {goNext && page >= n && <Button icon="arrow-forward" title={nextLabel} onPress={goNext} />}
       </View>
     </Screen>
   );

@@ -334,6 +334,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
               {!ch.lessons.length && <p className="muted" style={{ padding: '8px 12px' }}>Chương chưa có bài.</p>}
             </div>
             {canManage && <div className="ce-resource-actions">
+              <Button size="sm" variant="soft" icon="plus" onClick={() => setDlg({ kind: 'chapter' })}>Thêm chương</Button>
               <Button size="sm" icon="plus" onClick={() => setDlg({ kind: 'lesson', chapterId: ch.chapter_id })}>Thêm bài học</Button>
             </div>}
           </>);

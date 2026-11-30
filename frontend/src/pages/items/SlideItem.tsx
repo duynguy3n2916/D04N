@@ -63,7 +63,7 @@ function PageCanvas({ doc, pageNo, width, lazy = false, onVisible }: { doc: any;
 
 type TextSlide = { page: number; title: string | null; text: string };
 
-export function SlideItem({ item, onCompleted, setContext, registerNav, goNext, query }: ItemProps) {
+export function SlideItem({ item, onCompleted, setContext, registerNav, goNext, nextLabel, query }: ItemProps) {
   const s = item.slide!;
   const isPdf = s.source_type === 'pdf';
   const stageRef = useRef<HTMLDivElement>(null);
@@ -192,7 +192,7 @@ export function SlideItem({ item, onCompleted, setContext, registerNav, goNext, 
         <div><h1>{item.title}</h1><span className="muted">{s.title}</span></div>
         <div className="row">
           {s.file_path && <a className="btn btn-md btn-ghost" href={mediaUrl(s.file_path)} target="_blank" rel="noreferrer"><Icon name="external" size={18} />Mở file</a>}
-          {goNext && <Button onClick={goNext} icon="chevronRight">Mục tiếp theo</Button>}
+          {goNext && <Button onClick={goNext} icon="chevronRight">{nextLabel}</Button>}
         </div>
       </div>
       {s.notes && (

@@ -13,7 +13,7 @@ const HEARTBEAT_EVERY = 45;
 
 type Popup = { question: PublicQuestion | null; deadlineAt: number | null; result: AnswerResult | null };
 
-export function VideoItem({ item, onCompleted, setContext, registerNav, askTutor, goNext, query }: ItemProps) {
+export function VideoItem({ item, onCompleted, setContext, registerNav, askTutor, goNext, nextLabel, query }: ItemProps) {
   const v = item.video!;
   const vid = v.video_id;
   const toast = useToast();
@@ -418,7 +418,7 @@ export function VideoItem({ item, onCompleted, setContext, registerNav, askTutor
           <h1>{item.title}</h1>
           <span className="muted">{fmtTime(duration)} · {questions.length} câu hỏi trong video · video tự dừng khi tới câu hỏi</span>
         </div>
-        {goNext && <Button onClick={goNext} icon="chevronRight">Mục tiếp theo</Button>}
+        {goNext && <Button onClick={goNext} icon="chevronRight">{nextLabel}</Button>}
       </div>
 
 

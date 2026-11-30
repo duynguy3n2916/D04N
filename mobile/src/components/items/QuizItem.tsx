@@ -14,7 +14,7 @@ interface QFinish { correct: number; total: number; score: number; pass_ratio: n
 const fmtWhen = (iso: string) => new Date(iso).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
 
 /** Bài kiểm tra: từng câu một, chọn → Kiểm tra → phản hồi → Tiếp → kết quả (giống bản web, cùng API). */
-export function QuizItem({ item, onCompleted, goNext }: ItemProps) {
+export function QuizItem({ item, onCompleted, goNext, nextLabel }: ItemProps) {
   const quiz = item.quiz || { count: 5, pass_ratio: 0.8, available: 0 };
   const [phase, setPhase] = useState<'intro' | 'run' | 'done'>('intro');
   const [qs, setQs] = useState<QuizQ[]>([]);
@@ -116,7 +116,7 @@ export function QuizItem({ item, onCompleted, goNext }: ItemProps) {
           {!!(final.xp_awarded + xp) && <Text style={{ color: C.brand, fontWeight: '800' }}>+{final.xp_awarded + xp} XP</Text>}
         </View>
         <Button variant="ghost" icon="refresh" title="Làm lại" onPress={start} busy={busy} />
-        {final.passed && goNext && <Button icon="arrow-forward" title="Mục tiếp theo" onPress={goNext} />}
+        {final.passed && goNext && <Button icon="arrow-forward" title={nextLabel} onPress={goNext} />}
       </Screen>
     );
   }

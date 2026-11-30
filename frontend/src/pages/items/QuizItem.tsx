@@ -12,7 +12,7 @@ interface QFinish { correct: number; total: number; score: number; pass_ratio: n
 const fmtWhen = (iso: string) => new Date(iso).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
 
 /** Bài kiểm tra cuối bài: từng câu một, chọn → Kiểm tra → phản hồi → Tiếp tục → màn hình kết quả. */
-export function QuizItem({ item, onCompleted, setContext, goNext }: ItemProps) {
+export function QuizItem({ item, onCompleted, setContext, goNext, nextLabel }: ItemProps) {
   const quiz = item.quiz || { count: 5, pass_ratio: 0.8, available: 0 };
   const [phase, setPhase] = useState<'intro' | 'run' | 'done'>('intro');
   const [qs, setQs] = useState<QuizQ[]>([]);
@@ -152,7 +152,7 @@ export function QuizItem({ item, onCompleted, setContext, goNext }: ItemProps) {
           </div>
           <div className="row" style={{ justifyContent: 'center' }}>
             <Button variant="ghost" size="lg" icon="refresh" onClick={start} loading={busy}>Làm lại</Button>
-            {final.passed && goNext && <Button size="lg" icon="chevronRight" onClick={goNext}>Mục tiếp theo</Button>}
+            {final.passed && goNext && <Button size="lg" icon="chevronRight" onClick={goNext}>{nextLabel}</Button>}
             {!final.passed && <Button variant="blue" size="lg" icon="sparkle" onClick={() => navigate('/coach')}>Hỏi trợ lý nên ôn gì</Button>}
           </div>
         </div>

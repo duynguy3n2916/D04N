@@ -6,7 +6,7 @@ import { api, storage } from '../../lib/api';
 import type { ItemProps } from '../Lesson';
 
 /** Bài đọc: markdown + mục lục theo vị trí cuộn + chọn đoạn văn để hỏi Tutor / ghi chú. */
-export function ReadingItem({ item, onCompleted, setContext, askTutor, goNext }: ItemProps) {
+export function ReadingItem({ item, onCompleted, setContext, askTutor, goNext, nextLabel }: ItemProps) {
   const md = item.reading?.content_md || '';
   const { html, headings } = useMemo(() => renderMarkdown(md), [md]);
   const articleRef = useRef<HTMLDivElement>(null);
@@ -109,8 +109,8 @@ export function ReadingItem({ item, onCompleted, setContext, askTutor, goNext }:
         </section>
 
         <div className="row" style={{ justifyContent: 'flex-end', marginTop: 20 }}>
-          <Button size="lg" loading={busy} icon="check" onClick={finish} disabled={done && !goNext}>
-            {done ? (goNext ? 'Mục tiếp theo' : 'Đã đọc xong') : goNext ? 'Đã đọc xong · tiếp tục' : 'Đánh dấu đã đọc xong'}
+          <Button size="lg" loading={busy} icon={done && goNext ? 'chevronRight' : 'check'} onClick={finish} disabled={done && !goNext}>
+            {done ? (goNext ? nextLabel : 'Đã đọc xong') : goNext ? 'Đã đọc xong · tiếp tục' : 'Đánh dấu đã đọc xong'}
           </Button>
         </div>
       </div>

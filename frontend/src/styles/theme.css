@@ -656,9 +656,9 @@ a.oi:hover { background: var(--brand-soft); color: var(--ink); }
 .ce-course-header > .row { flex-wrap: wrap; justify-content: flex-end; }
 .ce-tree { position: sticky; top: 20px; padding: 10px; display: flex; flex-direction: column; gap: 2px; max-height: min(76vh, 680px); overflow-y: auto; scrollbar-width: none; border-radius: 18px; }
 .ce-tree::-webkit-scrollbar { display: none; }
-.ce-tree-footer { position: sticky; bottom: 0; z-index: 3; display: flex; justify-content: flex-end; height: 0; overflow: visible; pointer-events: none; }
-.ce-tree-footer .btn { flex: none; pointer-events: auto; transform: translateY(-100%); opacity: 0; visibility: hidden; transition: opacity .15s ease, visibility .15s ease; }
-.ce-tree.is-scrolling .ce-tree-footer .btn { opacity: 1; visibility: visible; }
+/* Nút "Thêm chương" luôn hiện, dính đáy cây chương (trước đây chỉ hiện khi đang cuộn nên dễ bị mất) */
+.ce-tree-footer { position: sticky; bottom: -10px; z-index: 3; display: flex; justify-content: stretch; margin: 8px -10px -10px; padding: 10px; background: var(--bg); border-top: 1px solid var(--line-2); }
+.ce-tree-footer .btn { flex: 1; justify-content: center; }
 .ce-group { display: flex; flex-direction: column; gap: 1px; margin-top: 2px; }
 .ce-group + .ce-group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .ce-node { border: 0; background: transparent; font: inherit; text-align: left; color: var(--ink); cursor: pointer; display: flex; align-items: center; gap: 8px;
@@ -696,7 +696,7 @@ a.oi:hover { background: var(--brand-soft); color: var(--ink); }
 .ce-action-menu-popover button:hover:not(:disabled) { background: var(--bg-soft); }
 .ce-action-menu-popover button:disabled { opacity: .4; cursor: default; }
 .ce-action-menu-popover button.danger { color: var(--coral-dark); }
-.ce-resource-actions { display: flex; justify-content: flex-end; margin: 8px 0 4px; }
+.ce-resource-actions { display: flex; justify-content: flex-end; gap: 8px; margin: 8px 0 4px; }
 .ce-list { padding: 0; display: flex; flex-direction: column; gap: 8px; border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: visible; }
 .ce-list.card::before { display: none; }
 .ce-link { flex: 1; min-width: 0; border: 0; background: none; padding: 0; font: inherit; text-align: left; color: inherit; cursor: pointer; }

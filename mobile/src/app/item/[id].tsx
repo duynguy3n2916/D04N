@@ -25,7 +25,11 @@ export default function Item() {
   const items = data.data?.lesson?.items || [];
   const idx = items.findIndex((x) => x.item_id === id);
   const next = idx >= 0 ? items[idx + 1] : undefined;
-  const goNext = next ? () => router.replace(`/item/${next.item_id}`) : null;
+  // Hết mục trong bài thì sang bài kế tiếp (hoặc chương kế tiếp)
+  const nextLesson = idx >= 0 && !next ? data.data?.lesson?.next_lesson : null;
+  const nextId = next?.item_id || nextLesson?.first_item_id;
+  const goNext = nextId ? () => router.replace(`/item/${nextId}`) : null;
+  const nextLabel = next ? 'Mục tiếp theo' : nextLesson?.new_chapter ? 'Sang chương tiếp theo' : 'Bài tiếp theo';
   const onCompleted = useCallback((xp?: number) => { if (xp) { setXpToast(xp); setTimeout(() => setXpToast(null), 2500); } }, []);
 
   if (!item) {
@@ -36,7 +40,7 @@ export default function Item() {
       </Screen>
     );
   }
-  const props: ItemProps = { item, onCompleted, goNext };
+  const props: ItemProps = { item, onCompleted, goNext, nextLabel };
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Stack.Screen options={{ title: idx >= 0 ? `${idx + 1}/${items.length} · ${item.title}` : item.title }} />

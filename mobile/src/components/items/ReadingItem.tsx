@@ -5,7 +5,7 @@ import { api, errorText } from '../../lib/api';
 import type { ItemProps } from './types';
 
 /** Bài đọc: hiển thị Markdown, cuối bài bấm "Đã đọc xong" để tính hoàn thành. */
-export function ReadingItem({ item, onCompleted, goNext }: ItemProps) {
+export function ReadingItem({ item, onCompleted, goNext, nextLabel }: ItemProps) {
   const [done, setDone] = useState(item.completed);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +24,7 @@ export function ReadingItem({ item, onCompleted, goNext }: ItemProps) {
       <Markdown text={item.reading?.content_md || '_Bài đọc trống._'} />
       {error && <ErrorBox message={error} />}
       <Button style={{ marginTop: 16 }} icon={goNext ? 'arrow-forward' : 'checkmark'} busy={busy}
-        title={done ? (goNext ? 'Mục tiếp theo' : 'Đã đọc xong') : goNext ? 'Đã đọc xong, sang mục tiếp' : 'Đã đọc xong'}
+        title={done ? (goNext ? nextLabel : 'Đã đọc xong') : goNext ? 'Đã đọc xong, sang mục tiếp' : 'Đã đọc xong'}
         disabled={done && !goNext} onPress={finish} />
     </Screen>
   );

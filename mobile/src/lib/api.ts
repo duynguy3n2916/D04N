@@ -208,6 +208,7 @@ export interface LessonView {
   lesson_id: string; code: string; title: string; description?: string; chapter_title: string; course_id: string;
   course_title: string; items: ItemSummary[]; items_total: number; items_done: number;
   flashcards_unlocked: boolean;
+  next_lesson?: { lesson_id: string; title: string; chapter_title: string; new_chapter: boolean; first_item_id: string } | null;
 }
 export interface ItemDetail extends ItemSummary {
   lesson_code: string;

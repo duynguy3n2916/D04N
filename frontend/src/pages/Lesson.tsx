@@ -20,6 +20,8 @@ export interface ItemProps {
   registerNav: (fns: { seek?: (t: number) => void; page?: (p: number) => void }) => void;
   askTutor: (quote: string) => void;
   goNext: (() => void) | null;
+  /** Nhãn nút đi tiếp: "Mục tiếp theo" / "Bài tiếp theo" / "Sang chương tiếp theo". */
+  nextLabel: string;
   query: URLSearchParams;
   /** Chế độ rộng: ẩn mục lục, nội dung (video) trải hết bề ngang. */
   wide: boolean;
@@ -53,7 +55,11 @@ export function LessonPage({ lessonId, itemId }: { lessonId: string; itemId?: st
   const idx = items.findIndex((i) => i.item_id === activeId);
   const next = idx >= 0 && idx < items.length - 1 ? items[idx + 1] : null;
 
-  const goNext = next ? () => navigate(`/lesson/${lessonId}/${next.item_id}`) : null;
+  // Hết mục trong bài thì sang bài kế tiếp (hoặc chương kế tiếp)
+  const nextLesson = idx >= 0 && !next ? lesson.data?.next_lesson : null;
+  const goNext = next ? () => navigate(`/lesson/${lessonId}/${next.item_id}`)
+    : nextLesson ? () => navigate(`/lesson/${nextLesson.lesson_id}`) : null;
+  const nextLabel = next ? 'Mục tiếp theo' : nextLesson?.new_chapter ? 'Sang chương tiếp theo' : 'Bài tiếp theo';
 
   const reloads = useRef({ lesson: lesson.reload });
   reloads.current = { lesson: lesson.reload };
@@ -140,7 +146,7 @@ export function LessonPage({ lessonId, itemId }: { lessonId: string; itemId?: st
           {item.error && <ErrorBox message={item.error} onRetry={item.reload} />}
           {lesson.data && !items.length && <p className="muted">Bài học chưa có nội dung.</p>}
           {item.data && lesson.data && item.data.item_id === activeId && (() => {
-            const props: ItemProps = { item: item.data, lesson: lesson.data, onCompleted, setContext, registerNav, askTutor, goNext, query, wide, setWide };
+            const props: ItemProps = { item: item.data, lesson: lesson.data, onCompleted, setContext, registerNav, askTutor, goNext, nextLabel, query, wide, setWide };
             const locked = items.find((i) => i.item_id === activeId)?.status === 'locked';
             if (locked) return <ErrorBox message="Mục này chưa mở khóa. Hãy hoàn thành các mục phía trước." />;
             switch (item.data.type) {
