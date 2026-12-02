@@ -16,6 +16,9 @@ from app.services.system import jobs
 
 log = logging.getLogger("app.ingestion")
 
+SLIDE_TYPES = ("pdf", "pptx")
+NO_TEXT_NOTE = "Slide không có chữ (toàn ảnh): vẫn hiển thị cho học sinh, nhưng Tutor AI không đọc được nội dung."
+
 
 def find_duplicate(db: Session, content_hash: str, lesson_id: str | None, class_id: str | None) -> AIDocument | None:
     q = db.query(AIDocument).filter(AIDocument.content_hash == content_hash, AIDocument.is_active.is_not(False),
@@ -52,6 +55,15 @@ def index_document(db: Session, doc: AIDocument, sections: list[dict], ctx: "job
     db.commit()
     all_chunks = _chunk_sections(sections)
     if not all_chunks:
+        if doc.source_type in SLIDE_TYPES:
+            # Slide toàn ảnh (vd. xuất từ Canva/PowerPoint dạng hình): vẫn dùng được để hiển thị cho học sinh,
+            # chỉ là Tutor không có chữ để trích dẫn. Không coi là lỗi.
+            db.query(AIChunk).filter(AIChunk.document_id == doc.id).delete()
+            doc.status = "ready"
+            doc.error_message = NO_TEXT_NOTE
+            _deactivate_replaced(db, doc)
+            db.commit()
+            return 0
         raise AppError(422, "NO_TEXT", "Không trích xuất được văn bản nào (file scan ảnh hoặc rỗng?).")
     if ctx:
         ctx.progress(0.2, f"Đã chia {len(all_chunks)} chunk, đang tạo embedding…")
@@ -61,13 +73,17 @@ def index_document(db: Session, doc: AIDocument, sections: list[dict], ctx: "job
         db.add(AIChunk(document_id=doc.id, content=c["content"], chunk_index=idx, page=c.get("page"),
                        section=(c.get("section") or None) and c["section"][:500], embedding=emb))
     doc.status = "ready"
-    # phiên bản mới sẵn sàng -> vô hiệu bản cũ
+    _deactivate_replaced(db, doc)
+    db.commit()
+    return len(all_chunks)
+
+
+def _deactivate_replaced(db: Session, doc: AIDocument) -> None:
+    """Phiên bản mới sẵn sàng -> vô hiệu bản cũ."""
     if doc.replaces_id:
         old = db.get(AIDocument, doc.replaces_id)
         if old and old.id != doc.id:
             old.is_active = False
-    db.commit()
-    return len(all_chunks)
 
 
 @jobs.register("ingest_document")
@@ -84,6 +100,15 @@ def ingest_document_job(ctx: "jobs.JobContext", document_id: str, text: str | No
             with get_store().local_path(doc.file_path) as local:
                 sections = extract(local, doc.source_type)
         n = index_document(db, doc, sections, ctx)
+        if doc.source_type == "pptx" and doc.file_path:
+            # tạo sẵn bản PDF xem trước để học sinh thấy slide đúng thiết kế (bỏ qua nếu chưa cài LibreOffice)
+            from app.services.media import slide_preview
+            if slide_preview.soffice_path():
+                ctx.progress(0.9, "Đang tạo bản xem trước slide…")
+                try:
+                    slide_preview.ensure_preview(doc.file_path)
+                except Exception as e:  # noqa: BLE001 - bản xem trước không bắt buộc
+                    log.warning("Tạo bản xem trước thất bại: %s", e)
     except Exception as e:
         db.rollback()
         doc = db.get(AIDocument, uuid.UUID(document_id))

@@ -9,6 +9,7 @@ interface BankItem {
   question: string;
   status: string;
   lesson_id: string | null;
+  lesson_title?: string;
   course_id?: string | null; 
   difficulty?: string | null;
   type: string;
@@ -237,7 +238,7 @@ export function ManualCreateDialog({ defaultLesson = '', onClose, onSaved }: { d
                         <span className="small muted">
                           {q.status === 'draft' ? 'Chờ duyệt' : q.status === 'rejected' ? 'Từ chối' : 'Đã duyệt'} 
                           {q.course_id && ` · Khóa: ${q.course_id}`}
-                          {q.lesson_id ? ` · Bài gốc: ${q.lesson_id}` : ' · Chung'}
+                          {q.lesson_id ? ` · Bài gốc: ${q.lesson_title || q.lesson_id}` : ' · Chung'}
                         </span>
                       </div>
                     </div>

@@ -30,6 +30,7 @@ from app.models.learning import (
 )
 from app.models.transcript import VideoTranscript
 from app.models.video_question import QuestionBankItem, VideoQuestion
+from app.services.media import slide_preview
 from app.services.ai import grading
 
 ITEM_TYPES = ("video", "slide", "reading", "quiz")
@@ -359,6 +360,9 @@ def item_detail(db: Session, user: Principal, item: LessonItem) -> dict:
         out["slide"] = {"document_id": str(doc.id) if doc else None, "source_type": doc.source_type if doc else None,
                         "title": doc.title if doc else None, "status": doc.status if doc else None,
                         "file_path": f"/ai/documents/{doc.id}/file" if doc and doc.file_path else None,
+                        # PPTX: bản PDF chuyển bằng LibreOffice để hiển thị đúng thiết kế gốc
+                        "preview_path": f"/ai/documents/{doc.id}/preview.pdf"
+                        if doc and slide_preview.can_preview(doc.source_type, doc.file_path) else None,
                         "notes": (item.meta or {}).get("notes"), "pages": (item.meta or {}).get("pages")}
     elif item.type == "reading":
         out["reading"] = {"content_md": item.content_md or "", "document_id": str(item.document_id) if item.document_id else None}
@@ -673,6 +677,7 @@ def class_submissions(db: Session, user: Principal, class_id: str) -> dict:
             rows.append({
                 "student_id": s.user_id, "student_name": s.display_name or s.user_id,
                 "item_id": str(it.id), "quiz_title": it.title, "lesson_code": it.lesson.code,
+                "lesson_title": it.lesson.title,
                 "course_title": it.lesson.chapter.course.title, "status": status, "passed": passed,
                 "correct": correct if total else None, "total": total or None,
                 "score": round(correct / total, 4) if total else None,

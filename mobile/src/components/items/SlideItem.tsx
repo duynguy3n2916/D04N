@@ -55,7 +55,7 @@ export function SlideItem({ item, onCompleted, goNext, nextLabel }: ItemProps) {
       )}
       {!!s.notes && <Card><Text style={{ fontWeight: '700', color: C.ink }}>Ghi chú của giáo viên</Text><Muted>{s.notes}</Muted></Card>}
       <View style={{ gap: 8, marginTop: 8 }}>
-        {!!s.file_path && <Button variant="ghost" icon="open-outline" title="Mở file slide gốc" onPress={() => Linking.openURL(mediaUrl(s.file_path!))} />}
+        {!!(s.preview_path || s.file_path) && <Button variant="ghost" icon="open-outline" title={s.preview_path ? 'Xem slide đúng thiết kế (PDF)' : 'Mở file slide gốc'} onPress={() => Linking.openURL(mediaUrl((s.preview_path || s.file_path)!))} />}
         {goNext && page >= n && <Button icon="arrow-forward" title={nextLabel} onPress={goNext} />}
       </View>
     </Screen>

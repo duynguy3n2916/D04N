@@ -12,7 +12,7 @@ import { C } from '../../lib/theme';
 
 interface ThreadRow {
   thread_id: string; title: string; body: string; kind: string; author_name: string; pinned: boolean; locked: boolean;
-  reply_count: number; has_answer: boolean; like_count: number; created_at: string | null; lesson_code: string | null;
+  reply_count: number; has_answer: boolean; like_count: number; created_at: string | null; lesson_code: string | null; lesson_title?: string | null;
 }
 type Sort = 'unanswered' | 'new' | 'top';
 
@@ -47,7 +47,7 @@ export default function Forum() {
           <Row style={{ flexWrap: 'wrap' }}>
             {t.pinned && <Tag tone="brand" label="Ghim" />}
             {t.has_answer ? <Tag tone="ok" label="Đã có lời giải" /> : t.kind !== 'announcement' && !t.reply_count ? <Tag tone="bad" label="Chưa trả lời" /> : null}
-            {!!t.lesson_code && <Tag label={t.lesson_code} />}
+            {!!t.lesson_code && <Tag label={t.lesson_title || t.lesson_code} />}
           </Row>
           <Text style={{ fontSize: 16, fontWeight: '700', color: C.ink }}>{t.title}</Text>
           <Muted numberOfLines={2}>{t.body}</Muted>

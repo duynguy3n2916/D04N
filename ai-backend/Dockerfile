@@ -25,6 +25,12 @@ WORKDIR /app
 RUN pip install --upgrade pip \
     && pip install --only-binary=:all: --index-url https://download.pytorch.org/whl/cpu torch
 
+# LibreOffice Impress: chuyển slide PPTX sang PDF để học sinh xem đúng thiết kế gốc (app/services/media/slide_preview.py).
+# Font Noto/DejaVu để chữ tiếng Việt không bị lỗi khi chuyển.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libreoffice-impress fonts-dejavu-core fonts-noto-core \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY ai-backend/requirements.txt ./
 RUN pip install -r requirements.txt
 

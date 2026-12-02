@@ -4,8 +4,9 @@ import { Icon } from '../../components/Icon';
 import { Markdown } from '../../components/Markdown';
 import { PillSelect } from '../../components/Manage';
 import { Button, confirmDialog, Empty, ErrorBox, Field, IconButton, Modal, Spinner, useToast } from '../../components/ui';
-import { api, errorText, mediaUrl, pollJob, type ClassInfo, type ItemType } from '../../lib/api';
+import { api, errorText, mediaUrl, pollJob, uploadLabel, type ClassInfo, type ItemType } from '../../lib/api';
 import { useAsync } from '../../lib/hooks';
+import { chapterNo, lessonNo, lessonNumbers } from '../../lib/numbering';
 import { Link, navigate } from '../../lib/router';
 import { TYPE_ICON, TYPE_LABEL } from '../Learn';
 import { ManualCreateDialog } from '../../components/ManualCreateDialog';
@@ -66,6 +67,17 @@ function resolveCanManage(
 function curriculumTitle(title: string): string {
   if (!title || title !== title.toLocaleUpperCase('vi-VN')) return title;
   return title.toLocaleLowerCase('vi-VN').replace(/(^|\s)\S/g, (part) => part.toLocaleUpperCase('vi-VN'));
+}
+
+/** Tên chương/bài kèm số tự động ("Chương 1: …", "Bài 3: …"), bỏ qua nếu tên đã tự ghi số. */
+function numberedChapter(title: string, index: number): string {
+  const t = curriculumTitle(title);
+  const no = chapterNo(title, index);
+  return no ? `${no}: ${t}` : t;
+}
+function numberedLesson(title: string, n: number | undefined): string {
+  const no = lessonNo(title, n);
+  return no ? `${no}: ${title}` : title;
 }
 
 // ---------------------------------------------------------------- Ảnh bìa
@@ -131,6 +143,8 @@ function CoverPicker({ file, onChange }: { file: File | null; onChange: (f: File
 export function Courses() {
   const toast = useToast();
   const list = useAsync((s) => api<CourseRow[]>('/ai/courses', { signal: s }), [], 'teach/courses');
+  const classes = useAsync((s) => api<ClassInfo[]>('/ai/classes', { signal: s }), [], 'teach/classes');
+  const myClasses = (classes.data || []).filter((c) => c.is_active !== false);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ title: '', description: '', class_id: '' });
   const [cover, setCover] = useState<File | null>(null);
@@ -151,7 +165,7 @@ export function Courses() {
   return (
     <>
       <PageHeader title="Khóa học" sub="Soạn lộ trình: chương → bài → mục học (video, slide, bài đọc, kiểm tra)."
-        actions={<Button icon="plus" onClick={() => setOpen(true)}>Tạo khóa học</Button>} />
+        actions={<Button icon="plus" onClick={() => { if (!form.class_id && myClasses.length === 1) setForm((f) => ({ ...f, class_id: myClasses[0].class_id })); setOpen(true); }}>Tạo khóa học</Button>} />
       {list.loading && !list.data && <Spinner />}
       {list.error && <ErrorBox message={list.error} onRetry={list.reload} />}
       {list.data && !list.data.length && <Empty title="Chưa có khóa học nào">Bấm “Tạo khóa học” để bắt đầu.</Empty>}
@@ -161,7 +175,7 @@ export function Courses() {
             <CourseCover url={c.cover_url} />
             <span className="course-card-body">
               <strong>{c.title}</strong>
-              <span className="muted small">{c.code}{c.class_id ? ` · lớp ${c.class_id}` : ' · mọi lớp'}</span>
+              <span className="muted small">{c.class_id ? `Lớp ${c.class_id}` : 'Mọi lớp'}</span>
               <span className="course-card-foot">
                 <span className="muted small" style={{ fontWeight: 800 }}>{c.chapters} chương · {c.items} mục học</span>
                 <Icon name="chevronRight" />
@@ -174,7 +188,14 @@ export function Courses() {
         <div className="modal-body">
           <CoverPicker file={cover} onChange={setCover} />
           <Field label="Tên khóa học"><input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
-          <Field label="Lớp (tùy chọn)" hint="Để trống = mọi lớp"><input value={form.class_id} onChange={(e) => setForm({ ...form, class_id: e.target.value })} /></Field>
+          <Field label="Lớp học" hint={myClasses.length ? 'Chọn lớp sẽ học khóa này. Thêm lớp khác sau trong Cài đặt khóa học.' : 'Bạn chưa phụ trách lớp nào, khóa học sẽ dùng chung cho mọi lớp. Tạo lớp ở mục Học sinh & lớp.'}>
+            {classes.loading && !classes.data ? <Spinner /> : (
+              <select value={form.class_id} onChange={(e) => setForm({ ...form, class_id: e.target.value })}>
+                <option value="">Mọi lớp (không giới hạn)</option>
+                {myClasses.map((c) => <option key={c.class_id} value={c.class_id}>{c.name && c.name !== c.class_id ? `${c.name} (${c.class_id})` : c.class_id}</option>)}
+              </select>
+            )}
+          </Field>
           <Field label="Mô tả"><textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
           {err && <ErrorBox message={err} />}
           <div className="row" style={{ justifyContent: 'flex-end' }}>
@@ -262,6 +283,8 @@ export function CourseEditor({ courseId }: { courseId: string }) {
       {c && (() => {
         // Tìm nút đang chọn trong cây; mặc định là bài đầu tiên.
         const chapters = c.chapters;
+        const lessonNums = lessonNumbers(chapters);
+        const lessonName = (ls: AdminLesson) => numberedLesson(ls.title, lessonNums.get(ls.lesson_id));
         const findLesson = (id: string) => { for (const ch of chapters) { const i = ch.lessons.findIndex((l) => l.lesson_id === id); if (i >= 0) return { ch, ls: ch.lessons[i], li: i }; } return null; };
         const findItem = (id: string) => { for (const ch of chapters) for (const ls of ch.lessons) { const i = ls.items.findIndex((x) => x.item_id === id); if (i >= 0) return { ch, ls, it: ls.items[i], ii: i }; } return null; };
         const first = chapters.find((ch) => ch.lessons.length)?.lessons[0];
@@ -308,7 +331,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
           const ci = chapters.findIndex((x) => x.chapter_id === s.id); const ch = chapters[ci];
           detail = (<>
             <div className="ce-chapter-title-line">
-              <div className="ce-head ce-chapter-head"><h2>{curriculumTitle(ch.title)}</h2></div>
+              <div className="ce-head ce-chapter-head"><h2>{numberedChapter(ch.title, ci)}</h2></div>
               {canManage && <details className="ce-action-menu">
                 <summary aria-label="Thao tác chương" title="Thao tác chương"><Icon name="moreHorizontal" size={20} /></summary>
                 <div className="ce-action-menu-popover">
@@ -322,7 +345,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
             <div className="ce-list">
               {ch.lessons.map((ls, li) => (
                 <div key={ls.lesson_id} className="tree-item">
-                  <button type="button" className="ce-link" onClick={() => setSel({ kind: 'lesson', id: ls.lesson_id })}><strong>{ls.title}</strong></button>
+                  <button type="button" className="ce-link" onClick={() => setSel({ kind: 'lesson', id: ls.lesson_id })}><strong>{lessonName(ls)}</strong></button>
                   {canManage && (
                     <div className="ce-lesson-row-actions">
                       <Reorder onUp={() => move('lessons', ls.lesson_id, -1)} onDown={() => move('lessons', ls.lesson_id, 1)} first={li === 0} last={li === ch.lessons.length - 1} />
@@ -344,7 +367,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
           detail = (<>
             <div className="ce-head ce-lesson-head">
               <div className="ce-lesson-title-line">
-                <h2>{ls.title}</h2>
+                <h2>{lessonName(ls)}</h2>
                 <div className="ce-lesson-toolbar">
                   <button type="button" className="ce-question-action" onClick={() => navigate(`/teach/questions?lesson=${encodeURIComponent(ls.code)}`)}>
                     <Icon name="question" size={16} />Câu hỏi của bài
@@ -385,13 +408,13 @@ export function CourseEditor({ courseId }: { courseId: string }) {
         return (
           <div className={`ce-layout${courseSettings ? ' ce-layout-settings' : ''}`}>
             {!courseSettings && <nav className={`card ce-tree${treeScrolling ? ' is-scrolling' : ''}`} aria-label="Cấu trúc khóa học" onScroll={handleTreeScroll}>
-              {chapters.map((ch) => (
+              {chapters.map((ch, ci) => (
                 <div key={ch.chapter_id} className="ce-group">
                   <button type="button" className={`ce-node ce-chapter ${on('chapter', ch.chapter_id) ? 'on' : ''}`} onClick={() => setSel({ kind: 'chapter', id: ch.chapter_id })}>
-                    {curriculumTitle(ch.title)}</button>
+                    {numberedChapter(ch.title, ci)}</button>
                   {ch.lessons.map((ls) => (
                     <div key={ls.lesson_id}>
-                      <button type="button" className={`ce-node ce-lesson ${on('lesson', ls.lesson_id) ? 'on' : ''}`} onClick={() => setSel({ kind: 'lesson', id: ls.lesson_id })}>{ls.title}</button>
+                      <button type="button" className={`ce-node ce-lesson ${on('lesson', ls.lesson_id) ? 'on' : ''}`} onClick={() => setSel({ kind: 'lesson', id: ls.lesson_id })}>{lessonName(ls)}</button>
                     </div>
                   ))}
                 </div>
@@ -655,9 +678,9 @@ function ItemDialog({ course, lesson, item, onClose, onSaved }: { course: AdminC
     if (title) fd.append('title', title);
 
     setUploadingVideo(true);
-    setUpload('Đang tải video lên Cloudflare R2…');
+    setUpload(uploadLabel(0, file.size, 'Đang tải video lên'));
     try {
-      const res = await api<VideoRow>('/ai/media/videos/inline-upload', { method: 'POST', form: fd });
+      const res = await api<VideoRow>('/ai/media/videos/inline-upload', { method: 'POST', form: fd, onProgress: (f) => setUpload(uploadLabel(f, file.size, 'Đang tải video lên')) });
       toast('Tải video lên thành công!', 'success');
       await videos.reload();
       setVideoId(res.video_id);
@@ -694,14 +717,19 @@ function ItemDialog({ course, lesson, item, onClose, onSaved }: { course: AdminC
     const fd = new FormData();
     fd.append('file', file); fd.append('lesson_id', lesson.code); fd.append('course_id', course.code);
     if (course.class_id) fd.append('class_id', course.class_id);
-    setUpload('Đang tải lên…');
+    setUpload(uploadLabel(0, file.size));
     try {
-      const r = await api<{ document_id: string; job_id?: string; duplicate?: boolean }>('/ai/documents/index', { form: fd });
+      const r = await api<{ document_id: string; job_id?: string; duplicate?: boolean; message?: string }>('/ai/documents/index', { form: fd, onProgress: (f) => setUpload(uploadLabel(f, file.size)) });
+      let noText = false;
       if (r.job_id) {
         const j = await pollJob(r.job_id, (j) => setUpload(`Đang xử lý… ${j.progress != null ? Math.round(j.progress * 100) + '%' : ''} ${j.message || ''}`));
         if (j.status === 'failed') throw new Error(j.error || 'Xử lý tài liệu thất bại');
+        noText = j.result?.chunks === 0;
       }
-      setDocId(r.document_id); setUpload(r.duplicate ? 'File này đã có sẵn — đã chọn bản cũ.' : 'Đã tải lên và nạp vào Knowledge Base.');
+      setDocId(r.document_id);
+      setUpload(r.duplicate ? 'File này đã có sẵn, đã chọn bản cũ.'
+        : noText ? 'Đã tải lên. Slide toàn ảnh nên học sinh vẫn xem được, nhưng Tutor AI không đọc được nội dung.'
+        : 'Đã tải lên và nạp vào Knowledge Base.');
       if (!title) setTitle(file.name.replace(/\.[^.]+$/, ''));
       docs.reload();
     } catch (e) { setUpload('Lỗi: ' + errorText(e)); }
@@ -794,7 +822,7 @@ function ItemDialog({ course, lesson, item, onClose, onSaved }: { course: AdminC
 
       {type === 'slide' && (
         <>
-          <Field label="Tài liệu slide của bài" hint="PDF hiển thị đúng như bản gốc; PPTX hiển thị dạng chữ theo từng slide.">
+          <Field label="Tài liệu slide của bài" hint="PDF và PPTX đều hiển thị đúng thiết kế gốc (PPTX được máy chủ chuyển sang PDF). Slide toàn ảnh vẫn tải lên được.">
             <select value={docId} onChange={(e) => setDocId(e.target.value)}>
               <option value="">— Chọn tài liệu —</option>
               {docs.data?.filter((d) => ['pdf', 'pptx'].includes(d.source_type)).map((d) => (

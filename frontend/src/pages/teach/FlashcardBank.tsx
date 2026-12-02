@@ -7,7 +7,7 @@ import { useAsync } from '../../lib/hooks';
 import { CourseScope, useCourseTrees, useScope } from '../../components/CourseScope';
 import { Select } from '../../components/Select';
 
-interface AiCard { card_id: string; lesson_code: string; front: string; back: string; status: 'draft' | 'approved' | 'rejected'; sources: { label: string; display?: string }[] }
+interface AiCard { card_id: string; lesson_code: string; lesson_title?: string; front: string; back: string; status: 'draft' | 'approved' | 'rejected'; sources: { label: string; display?: string }[] }
 type St = '' | AiCard['status'];
 
 const STATUS: Record<AiCard['status'], { label: string; tone: 'wait' | 'ok' | 'bad' }> = {
@@ -37,7 +37,8 @@ export function FlashcardBank() {
     const res = await Promise.allSettled(codes.map((code) => api<AiCard[]>(`/ai/lessons/${encodeURIComponent(code)}/flashcards`, { signal: s })));
     return res.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
   }, [codes.join('|')]);
-  const inCourse = list.data || [];
+  const titleOf = new Map((course?.lessons || []).map((l) => [l.code, l.title]));
+  const inCourse = (list.data || []).map((c) => (c.lesson_title ? c : { ...c, lesson_title: titleOf.get(c.lesson_code) }));
   const all = lesson ? inCourse.filter((c) => c.lesson_code === lesson) : inCourse;
   const rows = all.filter((c) => (!status || c.status === status) && (!q || `${c.front} ${c.back}`.toLowerCase().includes(q.toLowerCase())));
   const sel = useSelection(rows.map((c) => c.card_id));
@@ -150,7 +151,7 @@ function CardDrawer({ card, onClose, onChanged }: { card: AiCard; onClose: () =>
       {card.status !== 'rejected' && <Button size="sm" variant="danger-ghost" disabled={busy} onClick={() => save('rejected')}>Từ chối</Button>}
       {card.status !== 'approved' && <Button size="sm" icon="check" disabled={busy || !front.trim() || !back.trim()} onClick={() => save('approved')}>{dirty ? 'Lưu và duyệt' : 'Duyệt'}</Button>}
     </>}>
-      <div className="row" style={{ gap: 6 }}><StatusTag tone={STATUS[card.status].tone}>{STATUS[card.status].label}</StatusTag><span className="muted small">Bài {card.lesson_code}</span></div>
+      <div className="row" style={{ gap: 6 }}><StatusTag tone={STATUS[card.status].tone}>{STATUS[card.status].label}</StatusTag><span className="muted small">{card.lesson_title || `Bài ${card.lesson_code}`}</span></div>
       <div className="fc-preview" aria-label="Xem trước thẻ">
         <div><span>Mặt trước</span><p>{front || '…'}</p></div>
         <div><span>Mặt sau</span><p>{back || '…'}</p></div>

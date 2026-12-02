@@ -100,7 +100,9 @@ def upload_video(video_id: str | None = Form(None), title: str | None = Form(Non
         ensure_class_access(user, v.class_id)
     ext = safe_extension(file.filename, VIDEO_TYPES)
     store = get_store()
-    key, _, size = save_upload(file, "media", ext, settings.max_media_mb)
+    measured: dict = {}
+    key, _, size = save_upload(file, "media", ext, settings.max_media_mb,
+                               inspect=lambda tmp: measured.update(d=_duration(tmp)))
     if v is None:
         v = MediaVideo(video_id=video_id, created_by=user.user_id)
         db.add(v)
@@ -109,8 +111,7 @@ def upload_video(video_id: str | None = Form(None), title: str | None = Form(Non
     v.title = title or v.title or (file.filename or video_id)
     v.file_path, v.size_bytes, v.class_id = key, size, class_id or v.class_id
     v.mime = mimetypes.guess_type(f"x.{ext}")[0] or "video/mp4"
-    with store.local_path(key) as local:
-        v.duration_seconds = _duration(local)
+    v.duration_seconds = measured.get("d")  # đo trên file tạm, không tải ngược từ R2
     if lesson:
         v.class_id = class_id
     _attach_video(db, v, lesson)
@@ -184,7 +185,9 @@ def inline_upload_video(
     store = get_store()
     
     # 3. Tiến hành đẩy file lên Cloudflare R2 (hoặc storage cấu hình)
-    key, _, size = save_upload(file, "media", ext, settings.max_media_mb)
+    measured: dict = {}
+    key, _, size = save_upload(file, "media", ext, settings.max_media_mb,
+                               inspect=lambda tmp: measured.update(d=_duration(tmp)))
     
     # 4. Lưu bản ghi vào bảng MediaVideo
     v = MediaVideo(
@@ -197,12 +200,8 @@ def inline_upload_video(
         created_by=user.user_id
     )
     
-    # Đo thời lượng video nếu có ffmpeg hỗ trợ
-    try:
-        with store.local_path(key) as local:
-            v.duration_seconds = _duration(local)
-    except Exception:
-        v.duration_seconds = None
+    # Thời lượng đã đo trên file tạm lúc lưu (không tải ngược file từ R2 về nữa)
+    v.duration_seconds = measured.get("d")
 
     db.add(v)
     db.commit()
@@ -340,6 +339,22 @@ def document_file(document_id: str, request: Request, user: Principal = Depends(
              "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}.get(doc.source_type,
                                                                                                     "application/octet-stream")
     return store.response(doc.file_path, request, media_type=media, filename=doc.title, inline=True)
+
+
+@router.get("/documents/{document_id}/preview.pdf")
+def document_preview(document_id: str, request: Request, user: Principal = Depends(get_user_for_media),
+                     db: Session = Depends(get_db)):
+    """PDF xem trước của slide PPTX (chuyển bằng LibreOffice ở lần đầu, sau đó dùng lại)."""
+    from app.services.media import slide_preview
+    doc = db.get(AIDocument, parse_uuid(document_id, "document_id"))
+    if not doc or not doc.file_path or not user.can_access_class(doc.class_id):
+        raise AppError(404, "NOT_FOUND", "Không tìm thấy tài liệu.")
+    if doc.source_type == "pdf":
+        return document_file(document_id, request, user, db)
+    key = slide_preview.ensure_preview(doc.file_path) if doc.source_type == "pptx" else None
+    if not key:
+        raise AppError(404, "NO_PREVIEW", "Chưa tạo được bản xem trước cho slide này (máy chủ chưa cài LibreOffice).")
+    return get_store().response(key, request, media_type="application/pdf", filename=f"{doc.title}.pdf", inline=True)
 
 
 @router.get("/documents/{document_id}/slides")

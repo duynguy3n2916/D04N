@@ -175,3 +175,23 @@ def test_tutor_daily_quota_per_lesson(client, teacher, fake_llm, monkeypatch):
     assert client.get("/ai/chat/quota?lesson_id=lesson-core", headers=teacher).json()["quota"] is None
     r = client.post("/ai/chat", headers=teacher, json={"question": "Đóng gói là gì?", "lesson_id": "lesson-core"})
     assert r.status_code == 200 and r.json()["quota"] is None
+
+
+def test_image_only_slide_pdf_is_accepted(client, teacher):
+    """Slide PDF toàn ảnh (không trích được chữ) vẫn nạp được để hiển thị, chỉ là không có đoạn nào cho Tutor."""
+    from pypdf import PdfWriter
+    buf = io.BytesIO()
+    w = PdfWriter()
+    w.add_blank_page(width=960, height=540)
+    w.write(buf)
+    r = client.post("/ai/documents/index", headers=teacher, data={"lesson_id": "lesson-img"},
+                    files={"file": ("slide-anh.pdf", io.BytesIO(buf.getvalue()), "application/pdf")})
+    assert r.status_code == 202, r.text
+    job = client.get(f"/ai/jobs/{r.json()['job_id']}", headers=teacher).json()
+    assert job["status"] == "succeeded" and job["result"]["chunks"] == 0
+    d = client.get(f"/ai/documents/{r.json()['document_id']}", headers=teacher).json()
+    assert d["status"] == "ready" and d["chunks"] == 0 and d["error"]
+    # file chữ (không phải slide) rỗng nội dung vẫn báo lỗi như cũ
+    r = upload(client, teacher, "rong.md", "#\n\n   ", lesson_id="lesson-img")
+    job = client.get(f"/ai/jobs/{r.json()['job_id']}", headers=teacher).json()
+    assert job["status"] == "failed"

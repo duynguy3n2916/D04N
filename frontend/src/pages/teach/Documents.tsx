@@ -3,7 +3,7 @@ import { PageHeader } from '../../components/AppShell';
 import { Icon, type IconName } from '../../components/Icon';
 import { Drawer, FilterPills, PillSelect, SearchBox, StatusTag, Toolbar } from '../../components/Manage';
 import { Button, confirmDialog, Empty, ErrorBox, IconButton, Spinner, useToast } from '../../components/ui';
-import { api, errorText, mediaUrl, pollJob } from '../../lib/api';
+import { api, errorText, mediaUrl, pollJob, uploadLabel } from '../../lib/api';
 import { useAsync } from '../../lib/hooks';
 import { CourseScope, UNASSIGNED, knownLesson, scopeLessons, useCourseTrees, useScope } from '../../components/CourseScope';
 
@@ -35,9 +35,9 @@ export function Documents() {
   const upload = async (file: File) => {
     if (!uploadLesson) { toast('Chọn bài học trước khi tải lên', 'error'); return; }
     const fd = new FormData(); fd.append('file', file); fd.append('lesson_id', uploadLesson);
-    setProgress('Đang tải lên…');
+    setProgress(uploadLabel(0, file.size));
     try {
-      const r = await api<{ job_id?: string; duplicate?: boolean; message?: string }>('/ai/documents/index', { form: fd });
+      const r = await api<{ job_id?: string; duplicate?: boolean; message?: string }>('/ai/documents/index', { form: fd, onProgress: (p) => setProgress(uploadLabel(p, file.size)) });
       if (r.duplicate) { toast(r.message || 'Tài liệu đã có', 'info'); setProgress(null); return; }
       if (r.job_id) {
         const j = await pollJob(r.job_id, (x) => setProgress(`Đang xử lý ${file.name}… ${x.progress != null ? Math.round(x.progress * 100) + '%' : ''}`));
@@ -117,13 +117,13 @@ export function Documents() {
         </div>
       )}
       </CourseScope>
-      {view && <DocDrawer key={view.document_id} doc={view} onClose={() => setView(null)} />}
+      {view && <DocDrawer key={view.document_id} doc={view} lessonName={view.lesson_id ? lessonTitle.get(view.lesson_id) : undefined} onClose={() => setView(null)} />}
     </>
   );
 }
 
 /** Ngăn bên phải: xem trước file PDF và các đoạn Tutor dùng để trả lời. */
-function DocDrawer({ doc, onClose }: { doc: Doc; onClose: () => void }) {
+function DocDrawer({ doc, lessonName, onClose }: { doc: Doc; lessonName?: string; onClose: () => void }) {
   const isPdf = doc.source_type === 'pdf';
   const [tab, setTab] = useState<'preview' | 'chunks'>(isPdf ? 'preview' : 'chunks');
   const r = useAsync((s) => api<{ chunks: Chunk[] }>(`/ai/documents/${doc.document_id}/chunks?limit=200`, { signal: s }), [doc.document_id]);
@@ -131,7 +131,7 @@ function DocDrawer({ doc, onClose }: { doc: Doc; onClose: () => void }) {
     <Drawer title={doc.title} onClose={onClose} wide={isPdf && tab === 'preview'}>
       <div className="row" style={{ gap: 8 }}>
         <StatusTag tone={STATUS[doc.status]?.tone || 'muted'}>{STATUS[doc.status]?.label || doc.status}</StatusTag>
-        <span className="muted small">{typeLabel(doc)} · {doc.chunks} đoạn{doc.lesson_id ? ` · bài ${doc.lesson_id}` : ''}</span>
+        <span className="muted small">{typeLabel(doc)} · {doc.chunks} đoạn{doc.lesson_id ? ` · ${lessonName || `bài ${doc.lesson_id}`}` : ''}</span>
       </div>
       {isPdf && <FilterPills label="Chế độ xem" value={tab} onChange={setTab} options={[{ id: 'preview', label: 'Xem trước' }, { id: 'chunks', label: 'Các đoạn cho Tutor' }]} />}
       {tab === 'preview' && isPdf ? (

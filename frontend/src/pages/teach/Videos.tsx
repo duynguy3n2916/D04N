@@ -3,7 +3,7 @@ import { PageHeader } from '../../components/AppShell';
 import { Icon } from '../../components/Icon';
 import { activeCaption, CaptionSettings, useVideoCaptions, VideoCaption } from '../../components/VideoCaptions';
 import { Badge, Button, confirmDialog, Empty, ErrorBox, Field, IconButton, Modal, Spinner, useToast } from '../../components/ui';
-import { api, errorText, fmtTime, mediaUrl, type Job, type TranscriptSegment } from '../../lib/api';
+import { api, errorText, fmtTime, mediaUrl, uploadLabel, type Job, type TranscriptSegment } from '../../lib/api';
 import { useAsync } from '../../lib/hooks';
 import { Link, navigate } from '../../lib/router';
 import { FilterPills, SearchBox, StatusTag, Toolbar } from '../../components/Manage';
@@ -145,8 +145,8 @@ function UploadDialog({ onClose, onDone, initialFile, initialCourse, initialLess
         if (!f.course_id && f.class_id) fd.append('class_id', f.class_id);
         if (f.target_lesson_id) fd.append('target_lesson_id', f.target_lesson_id);
         fd.append('transcribe', String(f.transcribe));
-        setMsg('Đang tải lên…');
-        const r = await api<VideoRow & { job_id?: string }>('/ai/media/videos', { form: fd });
+        setMsg(uploadLabel(0, file!.size));
+        const r = await api<VideoRow & { job_id?: string }>('/ai/media/videos', { form: fd, onProgress: (p) => setMsg(uploadLabel(p, file!.size)) });
         videoId = r.video_id;
         if (r.job_id) setMsg('Đã tải lên. Phiên âm đang chạy nền — xem tiến độ ở trang video.');
       }

@@ -134,9 +134,18 @@ def _notify_mentions(db: Session, actor: Principal, class_id: str, thread_id, bo
 
 # ---------------------------------------------------------------- bài đăng
 
+def _lesson_titles(db: Session, codes) -> dict[str, str]:
+    """Tên bài theo mã, để giao diện hiện tên bài thay vì mã bài."""
+    codes = {c for c in codes if c}
+    if not codes:
+        return {}
+    return dict(db.query(Lesson.code, Lesson.title).filter(Lesson.code.in_(codes)).all())
+
+
 def _thread_dict(t: ForumThread, names: dict[str, str], replies: int = 0, has_answer: bool = False,
-                 likes: int = 0, liked: bool = False) -> dict:
-    return {"thread_id": str(t.id), "class_id": t.class_id, "lesson_code": t.lesson_code, "title": t.title,
+                 likes: int = 0, liked: bool = False, lesson_titles: dict[str, str] | None = None) -> dict:
+    return {"thread_id": str(t.id), "class_id": t.class_id, "lesson_code": t.lesson_code,
+            "lesson_title": (lesson_titles or {}).get(t.lesson_code or ""), "title": t.title,
             "body": t.body, "kind": "announcement" if t.kind == "announcement" else "post", "tags": t.tags or [],
             "images": [f"/ai/forum/images/{i}" for i in (t.images or [])],
             "author_id": t.author_id, "author_name": names.get(t.author_id, t.author_id),
@@ -188,8 +197,9 @@ def list_threads(db: Session, user: Principal, class_id: str, lesson_code: str |
                                                                   ForumReply.accepted.is_(True)).all()}
     likes, mine = _likes(db, user, "thread", ids)
     names = _names(db, {t.author_id for t in threads})
-    rows = [_thread_dict(t, names, int(counts.get(t.id, 0)), t.id in accepted, int(likes.get(t.id, 0)), t.id in mine)
-            for t in threads]
+    titles = _lesson_titles(db, {t.lesson_code for t in threads})
+    rows = [_thread_dict(t, names, int(counts.get(t.id, 0)), t.id in accepted, int(likes.get(t.id, 0)), t.id in mine,
+                         titles) for t in threads]
     if sort == "unanswered":
         rows = [r for r in rows if r["kind"] != "announcement" and not r["has_answer"] and r["reply_count"] == 0]
     elif sort == "top":
@@ -217,7 +227,7 @@ def create_thread(db: Session, user: Principal, class_id: str, title: str, body:
     _notify_mentions(db, user, class_id, t.id, t.body, t.title, set())
     db.commit()
     db.refresh(t)
-    return _thread_dict(t, _names(db, {t.author_id}))
+    return _thread_dict(t, _names(db, {t.author_id}), lesson_titles=_lesson_titles(db, {t.lesson_code}))
 
 
 def get_thread(db: Session, user: Principal, thread_id) -> dict:
@@ -234,7 +244,8 @@ def get_thread(db: Session, user: Principal, thread_id) -> dict:
     names = _names(db, {t.author_id} | {r.author_id for r in replies})
     t_likes, t_mine = _likes(db, user, "thread", [t.id])
     r_likes, r_mine = _likes(db, user, "reply", [r.id for r in replies])
-    out = _thread_dict(t, names, len(replies), any(r.accepted for r in replies), int(t_likes.get(t.id, 0)), t.id in t_mine)
+    out = _thread_dict(t, names, len(replies), any(r.accepted for r in replies), int(t_likes.get(t.id, 0)), t.id in t_mine,
+                       _lesson_titles(db, {t.lesson_code}))
     out["replies"] = [{"reply_id": str(r.id), "parent_id": str(r.parent_id) if r.parent_id else None, "body": r.body,
                        "images": [f"/ai/forum/images/{i}" for i in (r.images or [])],
                        "author_id": r.author_id, "author_name": names.get(r.author_id, r.author_id),

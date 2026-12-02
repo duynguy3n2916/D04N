@@ -16,7 +16,7 @@ interface Reply {
 }
 interface ThreadFull {
   thread_id: string; class_id: string; title: string; body: string; kind: string; author_name: string; locked: boolean;
-  has_answer: boolean; created_at: string | null; lesson_code: string | null; replies: Reply[]; can_moderate: boolean;
+  has_answer: boolean; created_at: string | null; lesson_code: string | null; lesson_title?: string | null; replies: Reply[]; can_moderate: boolean;
 }
 interface Draft { draft: string | null; refused: boolean; message?: string }
 
@@ -76,7 +76,7 @@ export default function ThreadScreen() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={headerHeight}>
-      <Stack.Screen options={{ title: t?.lesson_code || 'Thảo luận' }} />
+      <Stack.Screen options={{ title: t?.lesson_title || t?.lesson_code || 'Thảo luận' }} />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
         {data.loading && !t && <Spinner />}
         {data.error && <ErrorBox message={data.error} onRetry={data.reload} />}

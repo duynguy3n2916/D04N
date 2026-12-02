@@ -40,7 +40,7 @@ def class_submissions_csv(class_id: str, user: Principal = Depends(require_teach
     w.writerow(["Mã học viên", "Họ tên", "Khóa học", "Bài", "Bài kiểm tra", "Kết quả", "Số câu đúng", "Tổng câu",
                 "Điểm (%)", "Hết giờ", "Bắt đầu", "Nộp lúc"])
     for r in data["rows"]:
-        w.writerow([r["student_id"], r["student_name"], r["course_title"], r["lesson_code"], r["quiz_title"],
+        w.writerow([r["student_id"], r["student_name"], r["course_title"], r.get("lesson_title") or r["lesson_code"], r["quiz_title"],
                     labels.get(r["status"], r["status"]), r["correct"] if r["correct"] is not None else "",
                     r["total"] or "", round(r["score"] * 100) if r["score"] is not None else "",
                     "Có" if r["time_up"] else "", r["started_at"] or "", r["finished_at"] or ""])

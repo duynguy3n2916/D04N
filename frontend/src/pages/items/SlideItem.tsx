@@ -65,7 +65,10 @@ type TextSlide = { page: number; title: string | null; text: string };
 
 export function SlideItem({ item, onCompleted, setContext, registerNav, goNext, nextLabel, query }: ItemProps) {
   const s = item.slide!;
-  const isPdf = s.source_type === 'pdf';
+  // PDF gốc, hoặc bản PDF máy chủ chuyển từ PPTX để giữ đúng thiết kế; lỗi thì quay về xem dạng chữ.
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const pdfUrl = s.source_type === 'pdf' ? s.file_path : (!previewFailed ? s.preview_path || null : null);
+  const isPdf = !!pdfUrl;
   const stageRef = useRef<HTMLDivElement>(null);
   const [doc, setDoc] = useState<any>(null);
   const [textSlides, setTextSlides] = useState<TextSlide[] | null>(null);
@@ -80,16 +83,21 @@ export function SlideItem({ item, onCompleted, setContext, registerNav, goNext, 
   useEffect(() => {
     if (!s.document_id) return;
     let alive = true;
-    if (isPdf && s.file_path) {
-      loadPdfjs().then((pdfjs) => pdfjs.getDocument({ url: mediaUrl(s.file_path!) }).promise)
+    setDoc(null); setTextSlides(null); setError(null);
+    if (pdfUrl) {
+      loadPdfjs().then((pdfjs) => pdfjs.getDocument({ url: mediaUrl(pdfUrl) }).promise)
         .then((d: any) => { if (alive) { setDoc(d); setN(d.numPages); } })
-        .catch((e: unknown) => alive && setError('Không mở được file slide: ' + errorText(e)));
+        .catch((e: unknown) => {
+          if (!alive) return;
+          if (s.source_type !== 'pdf') setPreviewFailed(true); // PPTX: thử lại bằng chế độ chữ
+          else setError('Không mở được file slide: ' + errorText(e));
+        });
     } else {
       api<{ slides: TextSlide[] }>(`/ai/documents/${s.document_id}/slides`).then((r) => { if (alive) { setTextSlides(r.slides); setN(r.slides.length); } })
         .catch((e) => alive && setError(errorText(e)));
     }
     return () => { alive = false; };
-  }, [s.document_id, s.file_path, isPdf]);
+  }, [s.document_id, pdfUrl, s.source_type]);
 
   // bề rộng vùng hiển thị
   useEffect(() => {

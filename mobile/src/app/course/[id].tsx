@@ -14,7 +14,7 @@ export default function Course() {
   let n = 0;
   return (
     <Screen onRefresh={data.reload} refreshing={data.loading && !!c}>
-      <Stack.Screen options={{ title: c?.code || 'Khoá học' }} />
+      <Stack.Screen options={{ title: c?.title || 'Khoá học' }} />
       {data.loading && !c && <Spinner />}
       {data.error && <ErrorBox message={data.error} onRetry={data.reload} />}
       {c && (
@@ -27,9 +27,9 @@ export default function Course() {
           {c.current_item_id && c.items_done < c.items_total && (
             <Button title={c.items_done ? 'Học tiếp' : 'Bắt đầu học'} icon="play" onPress={() => router.push(`/item/${c.current_item_id}`)} />
           )}
-          {c.chapters.map((ch) => (
+          {c.chapters.map((ch, ci) => (
             <View key={ch.chapter_id} style={{ gap: 8, marginTop: 6 }}>
-              <Kicker>{ch.title}</Kicker>
+              <Kicker>{/^\s*chương(\s|\d|$)/i.test(ch.title) ? ch.title : `Chương ${ci + 1}: ${ch.title}`}</Kicker>
               <ListCard>
                 {ch.lessons.map((l, i) => {
                   n += 1;

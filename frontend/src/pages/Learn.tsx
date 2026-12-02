@@ -6,6 +6,7 @@ import { api, apiBlob, errorText, mediaUrl, type CourseSummary, type CourseTree,
 import { useAuth } from '../lib/auth';
 import { useNotifications } from '../lib/notifications';
 import { useAsync } from '../lib/hooks';
+import { chapterNo, lessonNo, lessonNumbers } from '../lib/numbering';
 import { Link, navigate } from '../lib/router';
 
 export const TYPE_ICON: Record<string, IconName> = { video: 'play', slide: 'slide', reading: 'book', quiz: 'star' };
@@ -148,6 +149,7 @@ function ItemRow({ item, isCurrent }: { item: ItemSummary; isCurrent: boolean })
 
 function CourseOutline({ tree, filter }: { tree: CourseTree; filter: Filter }) {
   const lessons = tree.chapters.flatMap((c) => c.lessons);
+  const lessonNums = lessonNumbers(tree.chapters);
   const currentLesson = lessons.find((l) => l.items.some((i) => i.item_id === tree.current_item_id));
   const [open, setOpen] = useState<Set<string>>(() => new Set(currentLesson ? [currentLesson.lesson_id] : lessons[0] ? [lessons[0].lesson_id] : []));
   const toggle = (id: string) => setOpen((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -163,7 +165,7 @@ function CourseOutline({ tree, filter }: { tree: CourseTree; filter: Filter }) {
         return (
           <section key={ch.chapter_id} className="card outline-card">
             <header className="oc-head">
-              <div>{!/^chương/i.test(ch.title.trim()) && <span className="oc-kicker">Chương {ci + 1}</span>}<h2>{ch.title}</h2></div>
+              <div>{chapterNo(ch.title, ci) && <span className="oc-kicker">{chapterNo(ch.title, ci)}</span>}<h2>{ch.title}</h2></div>
               <span className="muted">{chDone}/{chTotal} mục</span>
             </header>
             {visible.map((ls) => {
@@ -174,7 +176,7 @@ function CourseOutline({ tree, filter }: { tree: CourseTree; filter: Filter }) {
                 <Fragment key={ls.lesson_id}>
                   <button type="button" className={`ol ${isOpen ? 'ol-open' : ''}`} aria-expanded={isOpen} onClick={() => toggle(ls.lesson_id)}>
                     <span className="ol-caret" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
-                    <span className="ol-title">{ls.title}</span>
+                    <span className="ol-title">{lessonNo(ls.title, lessonNums.get(ls.lesson_id)) && <span className="ol-no">{lessonNo(ls.title, lessonNums.get(ls.lesson_id))}: </span>}{ls.title}</span>
                     <span className="ol-bar" aria-hidden="true"><i style={{ width: `${p * 100}%` }} /></span>
                     <span className="ol-count">{ls.items_done}/{ls.items_total}</span>
                     {locked ? <span className="oi-chip oi-chip-locked"><Icon name="lock" size={13} /></span> : <span className="ol-spacer" />}

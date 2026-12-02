@@ -7,7 +7,7 @@ import { api, apiBlob, errorText, type ClassInfo } from '../../lib/api';
 import { useAsync } from '../../lib/hooks';
 
 interface Row {
-  student_id: string; student_name: string; item_id: string; quiz_title: string; lesson_code: string; course_title: string;
+  student_id: string; student_name: string; item_id: string; quiz_title: string; lesson_code: string; lesson_title?: string; course_title: string;
   status: 'not_started' | 'in_progress' | 'passed' | 'failed'; passed: boolean | null; correct: number | null; total: number | null;
   score: number | null; time_up: boolean; started_at: string | null; finished_at: string | null;
 }
@@ -97,7 +97,7 @@ export function Submissions() {
         <Toolbar>
           {quizzes.length > 1 && <PillSelect label="Bài kiểm tra" value={quiz} onChange={setQuiz}>
             <option value="">Tất cả bài</option>
-            {quizzes.map((r) => <option key={r.item_id} value={r.item_id}>{r.lesson_code} · {r.quiz_title}</option>)}
+            {quizzes.map((r) => <option key={r.item_id} value={r.item_id}>{r.lesson_title || r.lesson_code} · {r.quiz_title}</option>)}
           </PillSelect>}
           <SearchBox value={q} onChange={setQ} placeholder="Tìm học sinh…" />
           <FilterPills<Result> label="Kết quả" value={result} onChange={setResult} options={[
@@ -118,7 +118,7 @@ export function Submissions() {
                 {rows.map((r) => (
                   <tr key={`${r.student_id}-${r.item_id}`} className={`row-click ${student === r.student_id ? 'row-on' : ''}`} onClick={() => setStudent(r.student_id)}>
                     <td className="td-main"><span className="doc-cell"><Avatar name={r.student_name} id={r.student_id} size={34} /><span><strong>{r.student_name}</strong><span className="td-sub">@{r.student_id}</span></span></span></td>
-                    <td>{r.quiz_title}<span className="td-sub">{r.lesson_code}{course ? '' : ` · ${r.course_title}`}</span></td>
+                    <td>{r.quiz_title}<span className="td-sub">{r.lesson_title || r.lesson_code}{course ? '' : ` · ${r.course_title}`}</span></td>
                     <td className="td-num">{r.score != null ? `${r.correct}/${r.total} · ${Math.round(r.score * 100)}%` : '—'}</td>
                     <td><StatusTag tone={STATUS[r.status].tone}>{STATUS[r.status].label}</StatusTag>{r.time_up && <span className="td-sub">hết giờ</span>}</td>
                     <td className="td-num">{fmtTime(r.finished_at)}</td>
@@ -146,7 +146,7 @@ export function Submissions() {
               <div key={r.item_id} className="chunk sub-row">
                 <div className="grow" style={{ minWidth: 0 }}>
                   <strong>{r.quiz_title}</strong>
-                  <span className="td-sub">{r.course_title} · {r.lesson_code} · nộp {fmtTime(r.finished_at)}{r.time_up ? ' · hết giờ' : ''}</span>
+                  <span className="td-sub">{r.course_title} · {r.lesson_title || r.lesson_code} · nộp {fmtTime(r.finished_at)}{r.time_up ? ' · hết giờ' : ''}</span>
                 </div>
                 <div style={{ textAlign: 'right' }}>
                   <StatusTag tone={STATUS[r.status].tone}>{STATUS[r.status].label}</StatusTag>

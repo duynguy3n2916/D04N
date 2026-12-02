@@ -21,7 +21,7 @@ export default function Lesson() {
   const next = l?.items.find((it) => !it.completed && it.status !== 'locked');
   return (
     <Screen onRefresh={data.reload} refreshing={data.loading && !!l}>
-      <Stack.Screen options={{ title: l?.code || 'Bài học' }} />
+      <Stack.Screen options={{ title: l?.title || 'Bài học' }} />
       {data.loading && !l && <Spinner />}
       {data.error && <ErrorBox message={data.error} onRetry={data.reload} />}
       {l && (

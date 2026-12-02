@@ -213,7 +213,7 @@ export interface LessonView {
 export interface ItemDetail extends ItemSummary {
   lesson_code: string;
   video?: { video_id: string; has_file: boolean; source_url: string | null; stream_path: string | null; duration_seconds: number | null; has_transcript: boolean; question_count: number };
-  slide?: { document_id: string | null; source_type: string | null; title: string | null; status: string | null; file_path: string | null; notes?: string | null; pages?: number | null };
+  slide?: { document_id: string | null; source_type: string | null; title: string | null; status: string | null; file_path: string | null; preview_path?: string | null; notes?: string | null; pages?: number | null };
   reading?: { content_md: string; document_id: string | null };
   quiz?: { count: number; pass_ratio: number; available: number; time_limit_minutes?: number | null;
     open_at?: string | null; close_at?: string | null; window?: 'open' | 'not_yet' | 'closed' };

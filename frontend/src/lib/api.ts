@@ -42,9 +42,31 @@ export class ApiError extends Error {
   }
 }
 
-type Opts = { method?: string; json?: unknown; form?: FormData; signal?: AbortSignal };
+type Opts = { method?: string; json?: unknown; form?: FormData; signal?: AbortSignal; onProgress?: (fraction: number) => void };
+
+/** Gửi FormData bằng XMLHttpRequest để báo tiến độ tải lên (fetch chưa hỗ trợ). */
+function uploadXhr<T>(path: string, opts: Opts): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(opts.method || 'POST', path);
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) opts.onProgress?.(e.loaded / Math.max(1, e.total)); };
+    xhr.onload = () => {
+      let data: any = null;
+      try { data = xhr.status === 204 ? null : JSON.parse(xhr.responseText); } catch { /* không phải JSON */ }
+      if (xhr.status === 401 && token) onUnauthorized?.(data?.error?.code, data?.error?.message);
+      if (xhr.status === 403 && data?.error?.code === 'PASSWORD_CHANGE_REQUIRED') onMustChange?.();
+      if (xhr.status >= 200 && xhr.status < 300) resolve(data as T); else reject(new ApiError(xhr.status, data));
+    };
+    xhr.onerror = () => reject(new ApiError(0, { detail: 'Mất kết nối khi tải file lên. Kiểm tra mạng rồi thử lại.' }));
+    xhr.onabort = () => reject(new DOMException('Aborted', 'AbortError'));
+    opts.signal?.addEventListener('abort', () => xhr.abort());
+    xhr.send(opts.form!);
+  });
+}
 
 export async function api<T = any>(path: string, opts: Opts = {}): Promise<T> {
+  if (opts.form && opts.onProgress) return uploadXhr<T>(path, opts);
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   let body: BodyInit | undefined;
@@ -158,7 +180,7 @@ export interface LessonView {
 export interface ItemDetail extends ItemSummary {
   lesson_code: string;
   video?: { video_id: string; has_file: boolean; source_url: string | null; stream_path: string | null; duration_seconds: number | null; has_transcript: boolean; question_count: number };
-  slide?: { document_id: string | null; source_type: string | null; title: string | null; status: string | null; file_path: string | null; notes?: string | null; pages?: number | null };
+  slide?: { document_id: string | null; source_type: string | null; title: string | null; status: string | null; file_path: string | null; preview_path?: string | null; notes?: string | null; pages?: number | null };
   reading?: { content_md: string; document_id: string | null };
   quiz?: { count: number; pass_ratio: number; available: number; time_limit_minutes?: number | null;
     open_at?: string | null; close_at?: string | null; window?: 'open' | 'not_yet' | 'closed' };
@@ -198,4 +220,12 @@ export async function pollJob(jobId: string, onUpdate?: (j: Job) => void, signal
     if (j.status === 'succeeded' || j.status === 'failed') return j;
     await new Promise((r) => setTimeout(r, 1200));
   }
+}
+
+/** Chuỗi tiến độ tải lên, vd. "Đang tải lên 42% (12,3 / 29,0 MB)". */
+export function uploadLabel(fraction: number, totalBytes: number, verb = 'Đang tải lên'): string {
+  const mb = (b: number) => (b / 1048576).toLocaleString('vi-VN', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+  const pct = Math.min(100, Math.round(fraction * 100));
+  if (pct >= 100) return 'Đã tải lên xong, máy chủ đang xử lý…';
+  return `${verb} ${pct}% (${mb(fraction * totalBytes)} / ${mb(totalBytes)} MB)`;
 }

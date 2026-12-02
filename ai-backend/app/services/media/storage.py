@@ -4,6 +4,7 @@ import os
 import tempfile
 import uuid
 from pathlib import Path
+from typing import Callable
 
 from fastapi import UploadFile
 
@@ -18,10 +19,13 @@ def safe_extension(filename: str | None, allowed: tuple[str, ...]) -> str:
     return ext
 
 
-def save_upload(file: UploadFile, sub: str, ext: str, max_mb: int) -> tuple[str, str, int]:
+def save_upload(file: UploadFile, sub: str, ext: str, max_mb: int,
+                inspect: "Callable[[str], None] | None" = None) -> tuple[str, str, int]:
     """Ghi upload qua file tạm (kiểm tra dung lượng, tính SHA-256) rồi đưa vào kho.
 
     Trả về (khóa file, sha256, số byte). Khóa có dạng ``<sub>/<uuid>.<ext>``.
+    ``inspect`` (tùy chọn) được gọi với đường dẫn file tạm trước khi đưa vào kho, ví dụ để đo thời lượng video
+    mà không phải tải ngược file từ R2 về.
     """
     key = f"{sub}/{uuid.uuid4().hex}.{ext}"
     fd, tmp = tempfile.mkstemp(suffix=f".{ext}")
@@ -42,6 +46,11 @@ def save_upload(file: UploadFile, sub: str, ext: str, max_mb: int) -> tuple[str,
                 out.write(block)
         if size == 0:
             raise AppError(400, "EMPTY_FILE", "File rỗng.")
+        if inspect:
+            try:
+                inspect(tmp)
+            except Exception:  # đo đạc phụ, không làm hỏng việc tải lên
+                pass
         get_store().put_file(key, tmp)
     except Exception:
         Path(tmp).unlink(missing_ok=True)
