@@ -195,3 +195,16 @@ def test_image_only_slide_pdf_is_accepted(client, teacher):
     r = upload(client, teacher, "rong.md", "#\n\n   ", lesson_id="lesson-img")
     job = client.get(f"/ai/jobs/{r.json()['job_id']}", headers=teacher).json()
     assert job["status"] == "failed"
+
+
+def test_document_pause_and_reindex(client, teacher):
+    r = upload(client, teacher, "tam-tat.md", LESSON_TEXT + " Bản tạm tắt.", lesson_id="lesson-pause", class_id="lop-a")
+    doc_id = r.json()["document_id"]
+    off = client.patch(f"/ai/documents/{doc_id}", headers=teacher, json={"enabled": False})
+    assert off.status_code == 200 and off.json()["status"] == "paused" and off.json()["chunks"] >= 1
+    assert any(d["document_id"] == doc_id and d["status"] == "paused" for d in client.get("/ai/documents", headers=teacher).json())
+    on = client.patch(f"/ai/documents/{doc_id}", headers=teacher, json={"enabled": True})
+    assert on.json()["status"] == "ready"
+    re = client.post(f"/ai/documents/{doc_id}/reindex", headers=teacher)
+    assert re.status_code == 202, re.text
+    assert client.get(f"/ai/documents/{doc_id}", headers=teacher).json()["status"] == "ready"

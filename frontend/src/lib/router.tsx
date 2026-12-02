@@ -28,8 +28,13 @@ window.addEventListener('hashchange', () => {
   // đổi ngay, không chạy hiệu ứng chuyển trang (hiệu ứng làm cả trang mờ đi rồi trượt lên, trông như bị nhảy).
   const section = (p: string) => p.split('?')[0].split('/')[1] || '';
   if (section(next) === 'messages' && section(currentPath) === 'messages') { apply(); return; }
-  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
-  if (doc.startViewTransition && !reducedMotion() && document.visibilityState === 'visible') doc.startViewTransition(() => flushSync(apply));
+  type VT = { ready?: Promise<unknown>; finished?: Promise<unknown>; updateCallbackDone?: Promise<unknown> };
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => VT };
+  if (doc.startViewTransition && !reducedMotion() && document.visibilityState === 'visible') {
+    // chuyển trang liên tiếp thì hiệu ứng trước bị bỏ qua: bắt lỗi đó để không thành lỗi chưa xử lý trên console
+    const t = doc.startViewTransition(() => flushSync(apply));
+    t?.ready?.catch(() => {}); t?.finished?.catch(() => {}); t?.updateCallbackDone?.catch(() => {});
+  }
   else apply();
 });
 

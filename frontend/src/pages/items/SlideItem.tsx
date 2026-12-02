@@ -5,7 +5,7 @@ import { api, errorText, mediaUrl } from '../../lib/api';
 import type { ItemProps } from '../Lesson';
 
 let pdfjsPromise: Promise<any> | null = null;
-function loadPdfjs() {
+export function loadPdfjs() {
   if (!pdfjsPromise) {
     pdfjsPromise = import('pdfjs-dist/legacy/build/pdf.mjs').then((m: any) => {
       m.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', document.baseURI).toString();
@@ -16,7 +16,7 @@ function loadPdfjs() {
 }
 
 /** Vẽ một trang PDF vào canvas theo bề rộng mong muốn (CSS px). */
-function PageCanvas({ doc, pageNo, width, lazy = false, onVisible }: { doc: any; pageNo: number; width: number; lazy?: boolean; onVisible?: (n: number, ratio: number) => void }) {
+export function PageCanvas({ doc, pageNo, width, lazy = false, onVisible }: { doc: any; pageNo: number; width: number; lazy?: boolean; onVisible?: (n: number, ratio: number) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [visible, setVisible] = useState(!lazy);
   const [h, setH] = useState(Math.round(width * 9 / 16));

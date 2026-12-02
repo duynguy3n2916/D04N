@@ -728,3 +728,13 @@ html::-webkit-scrollbar, .sidenav::-webkit-scrollbar { display: none; }
 .teacher-question-content > *, .teacher-create-mode > *, .teacher-transcript-segments > * { flex-shrink: 0; }
 .video-editor-workspace.watch-mode > .side { flex-direction: column; }
 .teacher-question-content .teacher-question-editor { overflow: visible; }
+
+/* Xem trước PDF trong ngăn học liệu (pdf.js) */
+.pdf-preview { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px; overflow-y: auto; max-height: 75vh; background: var(--wash, #f4f4f2); }
+.pdf-preview canvas { background: #fff; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.chunk-help { margin: 0; }
+.ce-action-menu-popover a { display: flex; align-items: center; gap: 9px; min-height: 38px; padding: 7px 9px; border-radius: 9px; color: var(--ink); font-size: 13px; text-decoration: none; }
+.ce-action-menu-popover a:hover { background: var(--bg-soft); }
+.td-actions .ce-action-menu { position: relative; display: inline-block; }
+/* menu "…" trong bảng không bị khung cuộn của bảng cắt mất */
+.table-wrap:has(details[open]) { overflow: visible; }

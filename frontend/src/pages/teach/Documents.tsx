@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { PageHeader } from '../../components/AppShell';
 import { Icon, type IconName } from '../../components/Icon';
 import { Drawer, FilterPills, PillSelect, SearchBox, StatusTag, Toolbar } from '../../components/Manage';
-import { Button, confirmDialog, Empty, ErrorBox, Field, IconButton, Modal, Spinner, useToast } from '../../components/ui';
+import { Button, confirmDialog, Empty, ErrorBox, Field, Modal, Spinner, useToast } from '../../components/ui';
 import { Select } from '../../components/Select';
 import { Pager, usePaged } from '../../components/Pager';
+import { PdfPreview } from '../../components/PdfPreview';
 import { api, errorText, mediaUrl, pollJob, uploadLabel } from '../../lib/api';
 import { useAsync } from '../../lib/hooks';
 import { CourseScope, UNASSIGNED, knownLesson, scopeLessons, useCourseTrees, useScope, type ScopeCourse } from '../../components/CourseScope';
@@ -13,9 +14,13 @@ interface Doc { document_id: string; title: string; source_type: string; source_
 interface Chunk { chunk_index: number; page: number | null; section: string | null; start_time: number | null; content: string }
 
 const STATUS: Record<string, { tone: 'ok' | 'wait' | 'bad' | 'muted'; label: string }> = {
-  ready: { tone: 'ok', label: 'Đã lập chỉ mục' }, processing: { tone: 'wait', label: 'Đang xử lý' }, pending: { tone: 'wait', label: 'Chờ xử lý' },
-  failed: { tone: 'bad', label: 'Lỗi' }, deleted: { tone: 'muted', label: 'Đã xóa' },
+  ready: { tone: 'ok', label: 'Tutor đang dùng' }, paused: { tone: 'muted', label: 'Đã tắt cho Tutor' },
+  processing: { tone: 'wait', label: 'Đang xử lý' }, pending: { tone: 'wait', label: 'Chờ xử lý' },
+  failed: { tone: 'bad', label: 'Lỗi xử lý' }, deleted: { tone: 'muted', label: 'Đã xóa' },
 };
+/** Tài liệu toàn ảnh: học sinh vẫn xem được nhưng Tutor không có chữ để dùng. */
+const statusOf = (d: Doc) => (d.status === 'ready' && d.chunks === 0 ? { tone: 'muted' as const, label: 'Chỉ hiển thị (không có chữ)' } : STATUS[d.status] || { tone: 'muted' as const, label: d.status });
+const STATUS_HELP = 'Tutor đang dùng: AI được trích các đoạn của học liệu này để trả lời học sinh. Đã tắt: vẫn giữ, nhưng Tutor không dùng. Lỗi xử lý: bấm “Xử lý lại”.';
 type Kind = '' | 'file' | 'lesson' | 'video';
 const kindOf = (d: Doc): Kind => (d.source_type === 'video' ? 'video' : d.source_type === 'lesson' ? 'lesson' : 'file');
 /** Bộ lọc loại chi tiết: PDF, PPTX, tài liệu khác, bài đọc, phụ đề video. */
@@ -33,6 +38,18 @@ export function Documents() {
   const docs = useAsync((s) => api<Doc[]>('/ai/documents', { signal: s }), [], 'teach/docs');
   const [view, setView] = useState<Doc | null>(null);
   const [adding, setAdding] = useState(false);
+  const setEnabled = async (d: Doc, enabled: boolean) => {
+    try { await api(`/ai/documents/${d.document_id}`, { method: 'PATCH', json: { enabled } }); toast(enabled ? 'Tutor sẽ dùng học liệu này' : 'Đã tắt học liệu này cho Tutor', 'success'); docs.reload(); }
+    catch (e) { toast(errorText(e), 'error'); }
+  };
+  const reindex = async (d: Doc) => {
+    try {
+      const r = await api<{ job_id?: string }>(`/ai/documents/${d.document_id}/reindex`, { method: 'POST' });
+      toast('Đang xử lý lại…', 'info'); docs.reload();
+      if (r.job_id) { const j = await pollJob(r.job_id); toast(j.status === 'failed' ? (j.error || 'Xử lý lại thất bại') : 'Đã xử lý lại xong', j.status === 'failed' ? 'error' : 'success'); }
+    } catch (e) { toast(errorText(e), 'error'); }
+    finally { docs.reload(); }
+  };
   const remove = async (d: Doc) => {
     if (!await confirmDialog(`Xóa “${d.title}” khỏi Knowledge Base?`, { danger: true, okLabel: 'Xóa' })) return;
     try { await api(`/ai/documents/${d.document_id}`, { method: 'DELETE' }); docs.reload(); } catch (e) { toast(errorText(e), 'error'); }
@@ -80,7 +97,7 @@ export function Documents() {
       {!!rows.length && (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Tên</th><th>Bài</th><th>Trạng thái trong Tutor</th><th>Số đoạn</th><th className="td-actions"><span className="sr-only">Thao tác</span></th></tr></thead>
+            <thead><tr><th>Tên</th><th>Bài</th><th><span title={STATUS_HELP} style={{ cursor: 'help', borderBottom: '1px dotted currentColor' }}>Trạng thái trong Tutor</span></th><th>Số đoạn</th><th className="td-actions"><span className="sr-only">Thao tác</span></th></tr></thead>
             <tbody>
               {paged.items.map((d) => (
                 <tr key={d.document_id} className={`row-click ${view?.document_id === d.document_id ? 'row-on' : ''}`} onClick={() => setView(d)}>
@@ -89,11 +106,20 @@ export function Documents() {
                       <span style={{ minWidth: 0 }}><strong>{d.title}</strong><span className="td-sub">{typeLabel(d)}{d.version > 1 ? ` · phiên bản ${d.version}` : ''}</span></span></span>
                   </td>
                   <td>{d.lesson_id ? (lessonTitle.get(d.lesson_id) || d.lesson_id) : '—'}</td>
-                  <td><StatusTag tone={STATUS[d.status]?.tone || 'muted'}>{STATUS[d.status]?.label || d.status}</StatusTag>{d.error && <span className="td-sub" style={{ color: 'var(--red-text)' }}>{d.error}</span>}</td>
+                  <td><StatusTag tone={statusOf(d).tone}>{statusOf(d).label}</StatusTag>{d.error && <span className="td-sub" style={{ color: d.status === 'failed' ? 'var(--red-text)' : undefined }}>{d.error}</span>}</td>
                   <td className="td-num">{d.chunks}</td>
                   <td className="td-actions" onClick={(e) => e.stopPropagation()}>
-                    {FILE_TYPES.includes(d.source_type) && <a className="iconbtn" href={mediaUrl(`/ai/documents/${d.document_id}/file`)} target="_blank" rel="noreferrer" aria-label="Mở file gốc" title="Mở file gốc"><Icon name="external" size={18} /></a>}
-                    <IconButton icon="trash" label="Xóa" onClick={() => remove(d)} />
+                    <details className="ce-action-menu">
+                      <summary aria-label="Thao tác học liệu" title="Thao tác"><Icon name="moreHorizontal" size={20} /></summary>
+                      <div className="ce-action-menu-popover" onClick={(e) => (e.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open')}>
+                        <button type="button" onClick={() => setView(d)}><Icon name="eye" size={16} />Xem chi tiết</button>
+                        {FILE_TYPES.includes(d.source_type) && <a href={mediaUrl(`/ai/documents/${d.document_id}/file`)} target="_blank" rel="noreferrer"><Icon name="external" size={16} />Mở file gốc</a>}
+                        {d.status === 'ready' && d.chunks > 0 && <button type="button" onClick={() => setEnabled(d, false)}><Icon name="eyeOff" size={16} />Tắt cho Tutor</button>}
+                        {d.status === 'paused' && <button type="button" onClick={() => setEnabled(d, true)}><Icon name="check" size={16} />Bật lại cho Tutor</button>}
+                        {FILE_TYPES.includes(d.source_type) && (d.status === 'failed' || d.status === 'ready' || d.status === 'paused') && <button type="button" onClick={() => reindex(d)}><Icon name="refresh" size={16} />Xử lý lại</button>}
+                        <button type="button" className="danger" onClick={() => remove(d)}><Icon name="trash" size={16} />Xóa</button>
+                      </div>
+                    </details>
                   </td>
                 </tr>
               ))}
@@ -199,20 +225,26 @@ function AddMaterialDialog({ courses, initialCourse, initialLesson, onClose, onD
 
 /** Ngăn bên phải: xem trước file PDF và các đoạn Tutor dùng để trả lời. */
 function DocDrawer({ doc, lessonName, onClose }: { doc: Doc; lessonName?: string; onClose: () => void }) {
-  const isPdf = doc.source_type === 'pdf';
+  const isPdf = doc.source_type === 'pdf' || doc.source_type === 'pptx';
   const [tab, setTab] = useState<'preview' | 'chunks'>(isPdf ? 'preview' : 'chunks');
   const r = useAsync((s) => api<{ chunks: Chunk[] }>(`/ai/documents/${doc.document_id}/chunks?limit=200`, { signal: s }), [doc.document_id]);
   return (
     <Drawer title={doc.title} onClose={onClose} wide={isPdf && tab === 'preview'}>
       <div className="row" style={{ gap: 8 }}>
-        <StatusTag tone={STATUS[doc.status]?.tone || 'muted'}>{STATUS[doc.status]?.label || doc.status}</StatusTag>
+        <StatusTag tone={statusOf(doc).tone}>{statusOf(doc).label}</StatusTag>
         <span className="muted small">{typeLabel(doc)} · {doc.chunks} đoạn{doc.lesson_id ? ` · ${lessonName || `bài ${doc.lesson_id}`}` : ''}</span>
       </div>
       {isPdf && <FilterPills label="Chế độ xem" value={tab} onChange={setTab} options={[{ id: 'preview', label: 'Xem trước' }, { id: 'chunks', label: 'Các đoạn cho Tutor' }]} />}
       {tab === 'preview' && isPdf ? (
-        <iframe className="doc-preview" title={`Xem trước ${doc.title}`} src={mediaUrl(`/ai/documents/${doc.document_id}/file`)} />
+        <PdfPreview title={doc.title} path={`/ai/documents/${doc.document_id}/${doc.source_type === 'pdf' ? 'file' : 'preview.pdf'}`} />
       ) : (
         <>
+          <p className="muted small chunk-help">
+            Tutor không đọc cả tài liệu một lúc. Hệ thống chia học liệu thành các đoạn ngắn dưới đây; khi học sinh hỏi,
+            Tutor tìm vài đoạn khớp nhất với câu hỏi rồi trả lời dựa trên chúng và ghi nguồn (trang, mục, mốc thời gian).
+            Đoạn nào sai hoặc thiếu thì sửa tài liệu gốc rồi tải lại.
+          </p>
+          {r.data && !r.data.chunks.length && <Empty title="Không có đoạn nào">Tài liệu này không có chữ để Tutor dùng (vd. slide toàn ảnh). Học sinh vẫn xem được.</Empty>}
           {r.loading && <Spinner />}
           {r.error && <ErrorBox message={r.error} />}
           {r.data?.chunks.map((c) => (

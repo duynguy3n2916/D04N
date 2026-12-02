@@ -294,7 +294,11 @@ export function CourseEditor({ courseId }: { courseId: string }) {
           </div>
         </div>
         {c && <div className="row">
-          {canManage && <IconButton icon={courseSettings ? 'chevronLeft' : 'settings'} label={courseSettings ? 'Quay lại nội dung khóa học' : 'Cài đặt khóa học'} onClick={() => setCourseSettings((open) => !open)} />}
+          {canManage && <div className="seg" role="tablist" aria-label="Phần của khóa học">
+            {/* Hai tab ngang hàng thay cho nút bánh răng / nút quay lại: luôn thấy mình đang ở đâu và bấm sang được */}
+            <button type="button" role="tab" aria-selected={!courseSettings} className={!courseSettings ? 'on' : ''} onClick={() => setCourseSettings(false)}>Nội dung</button>
+            <button type="button" role="tab" aria-selected={courseSettings} className={courseSettings ? 'on' : ''} onClick={() => setCourseSettings(true)}>Cài đặt</button>
+          </div>}
           <Button variant="ghost" icon="play" onClick={() => navigate(`/learn/${c.course_id}`)}>Xem như học sinh</Button>
         </div>}
       </div>

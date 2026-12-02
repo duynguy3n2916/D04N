@@ -62,7 +62,10 @@ export function Flashcards({ lessonCode }: { lessonCode: string }) {
   });
 
   const loading = (summary.loading && !summary.data) || (due.loading && !due.data);
-  const error = summary.error || due.error;
+  const rawError = summary.error || due.error;
+  // bài chưa học xong: không phải lỗi, chỉ là thẻ chưa mở khóa (trước đây hiện hộp lỗi kèm nút "Thử lại")
+  const locked = !!rawError && /mở khóa thẻ/i.test(rawError);
+  const error = locked ? null : rawError;
   const total = done + queue.length;
   return (
     <div className="fc-page">
@@ -70,6 +73,7 @@ export function Flashcards({ lessonCode }: { lessonCode: string }) {
         actions={<Button variant="ghost" icon="chevronLeft" onClick={() => navigate('/flashcards')}>Các bộ thẻ</Button>} />
       {loading && <Spinner />}
       {error && <ErrorBox message={error} onRetry={() => { summary.reload(); due.reload(); }} />}
+      {locked && <Empty title="Thẻ của bài này chưa mở">Học xong các mục trong bài để mở khóa bộ thẻ ghi nhớ. Thẻ của những bài đã học xong nằm trong “Các bộ thẻ”.</Empty>}
       {summary.data && !summary.data.total && <Empty title="Bài này chưa có thẻ">Giáo viên cần duyệt câu hỏi cho bài để tạo thẻ.</Empty>}
       {!loading && !error && summary.data && !!summary.data.total && (
         <>

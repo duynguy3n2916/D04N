@@ -60,6 +60,13 @@ export function Videos() {
   const scopeIds = course ? new Set((scope.lesson ? course.lessons.filter((l) => l.code === scope.lesson) : course.lessons).flatMap((l) => l.videoIds)) : null;
   const all = scope.course === UNASSIGNED ? everything.filter((v) => !inAnyLesson.has(v.video_id)) : scopeIds ? everything.filter((v) => scopeIds.has(v.video_id)) : everything;
   const known = new Set(everything.map((v) => v.video_id));
+  // video đang nằm trong bài nào (hiện ngay trên thẻ để biết video dùng ở đâu)
+  const usedIn = new Map<string, string[]>();
+  for (const c of trees.data || []) for (const l of c.lessons) for (const id of l.videoIds) usedIn.set(id, [...(usedIn.get(id) || []), l.title]);
+  const transcribe = async (v: VideoRow) => {
+    try { await api(`/ai/media/videos/${encodeURIComponent(v.video_id)}/transcribe`, { method: 'POST' }); toast('Đang tạo phụ đề, xem tiến độ trong trang video', 'info'); }
+    catch (e) { toast(errorText(e), 'error'); }
+  };
   const kw = q.trim().toLowerCase();
   const rows = all.filter((v) => (!subF || (subF === 'yes' ? !!v.transcript : !v.transcript))
     && (!qF || (qF === 'approved' ? v.questions.approved > 0 : qF === 'draft' ? v.questions.draft > 0 : v.questions.approved + v.questions.draft === 0))
@@ -112,11 +119,15 @@ export function Videos() {
             </span>
             <span className="vcard-body">
               <strong>{v.title}</strong>
+              <span className="td-sub">{usedIn.get(v.video_id)?.length ? `Trong: ${usedIn.get(v.video_id)!.join(', ')}` : 'Chưa gắn vào bài nào'}</span>
               <span className="vcard-tags">
                 {v.transcript ? <StatusTag tone="ok">Có phụ đề</StatusTag> : <StatusTag tone="muted">Chưa có phụ đề</StatusTag>}
                 {v.questions.approved > 0 && <StatusTag tone="ai">{v.questions.approved} câu hỏi</StatusTag>}
                 {v.questions.draft > 0 && <StatusTag tone="wait">{v.questions.draft} chờ duyệt</StatusTag>}
               </span>
+              {!v.transcript && v.has_file && <span className="vcard-actions">
+                <Button size="sm" variant="ghost" icon="sparkle" onClick={(e) => { e.preventDefault(); e.stopPropagation(); transcribe(v); }}>Tạo phụ đề</Button>
+              </span>}
             </span>
           </Link>
         ))}

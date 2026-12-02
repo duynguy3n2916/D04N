@@ -143,3 +143,38 @@ def delete_document(document_id: str, user: Principal = Depends(require_teacher)
     doc.status = "deleted"
     db.commit()
     return {"document_id": str(doc.id), "status": doc.status}
+
+
+class DocumentUpdate(BaseModel):
+    enabled: bool
+
+
+@router.patch("/documents/{document_id}")
+def update_document(document_id: str, req: DocumentUpdate, user: Principal = Depends(require_teacher),
+                    db: Session = Depends(get_db)):
+    """Bật/tắt học liệu cho Tutor. Tắt = trạng thái "paused": vẫn giữ các đoạn, chỉ là Tutor không truy xuất."""
+    doc = _get_doc(db, user, document_id)
+    if req.enabled and doc.status == "paused":
+        doc.status = "ready"
+    elif not req.enabled and doc.status == "ready":
+        doc.status = "paused"
+    elif doc.status not in ("ready", "paused"):
+        raise AppError(409, "NOT_READY", "Học liệu chưa xử lý xong, chưa bật/tắt được.")
+    db.commit()
+    return doc_to_dict(doc, db.query(func.count(AIChunk.id)).filter(AIChunk.document_id == doc.id).scalar())
+
+
+@router.post("/documents/{document_id}/reindex", status_code=202)
+def reindex_document(document_id: str, user: Principal = Depends(require_teacher), db: Session = Depends(get_db)):
+    """Xử lý lại file gốc (vd. sau khi lỗi). Bài đọc và phụ đề video được xử lý lại tự động khi sửa nội dung."""
+    doc = _get_doc(db, user, document_id)
+    if not doc.file_path or not get_store().exists(doc.file_path):
+        raise AppError(400, "NO_FILE", "Học liệu này không có file gốc để xử lý lại. Sửa bài đọc/video để cập nhật.")
+    if doc.status in ("pending", "processing"):
+        raise AppError(409, "BUSY", "Học liệu đang được xử lý.")
+    doc.status = "pending"
+    doc.error_message = None
+    db.commit()
+    job = jobs.submit(db, "ingest_document", {"document_id": str(doc.id)}, created_by=user.user_id)
+    db.refresh(doc)
+    return _accepted(doc, job)
