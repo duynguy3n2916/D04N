@@ -11,6 +11,7 @@ import { markForumSeen } from '../lib/notifications';
 import { Link, navigate } from '../lib/router';
 import { MessageBody, type Message as DmMessage } from './Messages';
 import { Select } from '../components/Select';
+import { Pager, usePaged } from '../components/Pager';
 
 type Kind = 'question' | 'post' | 'announcement';
 type Sort = 'new' | 'top';
@@ -117,6 +118,7 @@ function Feed({ classId, moderator }: { classId: string; moderator: boolean }) {
   if (q) params.set('q', q);
   const qs = params.toString();
   const list = useAsync((s) => api<ThreadRow[]>(`/ai/forum/classes/${encodeURIComponent(classId)}/threads?${qs}`, { signal: s }), [classId, qs]);
+  const paged = usePaged(list.data || [], 15, [classId, qs]);
   useEffect(() => { if (list.data) markForumSeen(classId); }, [list.data, classId]);
 
   const like = async (t: ThreadRow) => {
@@ -149,10 +151,11 @@ function Feed({ classId, moderator }: { classId: string; moderator: boolean }) {
           <Empty title={filtered ? 'Không có bài nào khớp bộ lọc' : 'Bảng tin còn trống'}>{filtered ? 'Thử bỏ bớt bộ lọc hoặc từ khóa.' : 'Hãy là người đầu tiên đăng bài cho lớp.'}</Empty>
         ) : (
           <div className="col" style={{ gap: 12 }}>
-            {list.data.map((t) => (
+            {paged.items.map((t) => (
               <PostCard key={t.thread_id} t={t} mine={t.author_id === user?.user_id} lessonTitle={t.lesson_code ? lessonTitle[t.lesson_code] : undefined}
                 onLike={() => like(t)} onTag={setTag} onMessage={() => openDirect(t.author_id, toast)} />
             ))}
+            <Pager {...paged} unit="bài đăng" />
           </div>
         )}
       </div>

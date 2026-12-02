@@ -5,6 +5,7 @@ import { Avatar } from '../../components/Social';
 import { Button, Empty, ErrorBox, Spinner, useToast } from '../../components/ui';
 import { api, apiBlob, errorText, type ClassInfo } from '../../lib/api';
 import { useAsync } from '../../lib/hooks';
+import { Pager, usePaged } from '../../components/Pager';
 
 interface Row {
   student_id: string; student_name: string; item_id: string; quiz_title: string; lesson_code: string; lesson_title?: string; course_title: string;
@@ -46,6 +47,7 @@ export function Submissions() {
   const rows = inQuiz
     .filter((r) => (!result || r.status === result) && (!q || `${r.student_name} ${r.student_id}`.toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => (b.finished_at || '').localeCompare(a.finished_at || ''));
+  const paged = usePaged(rows, 20, [data.data?.class_id, course, quiz, result, q]);
   const passed = inQuiz.filter((r) => r.status === 'passed').length;
   const scored = inQuiz.filter((r) => r.score != null);
   const avg = scored.length ? Math.round((scored.reduce((s, r) => s + (r.score || 0), 0) / scored.length) * 100) : null;
@@ -115,7 +117,7 @@ export function Submissions() {
             <table className="table">
               <thead><tr><th>Học sinh</th><th>Bài kiểm tra</th><th>Điểm</th><th>Kết quả</th><th>Nộp lúc</th></tr></thead>
               <tbody>
-                {rows.map((r) => (
+                {paged.items.map((r) => (
                   <tr key={`${r.student_id}-${r.item_id}`} className={`row-click ${student === r.student_id ? 'row-on' : ''}`} onClick={() => setStudent(r.student_id)}>
                     <td className="td-main"><span className="doc-cell"><Avatar name={r.student_name} id={r.student_id} size={34} /><span><strong>{r.student_name}</strong><span className="td-sub">@{r.student_id}</span></span></span></td>
                     <td>{r.quiz_title}<span className="td-sub">{r.lesson_title || r.lesson_code}{course ? '' : ` · ${r.course_title}`}</span></td>
@@ -126,6 +128,7 @@ export function Submissions() {
                 ))}
               </tbody>
             </table>
+            <Pager {...paged} unit="bài nộp" />
           </div>
         ) : inQuiz.length ? (
           <Empty title="Không có bài nộp nào khớp bộ lọc">Thử chọn “Tất cả” hoặc xóa từ khóa.</Empty>

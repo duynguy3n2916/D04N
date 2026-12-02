@@ -7,6 +7,7 @@ import { api, errorText, type ClassInfo, type Role } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { Avatar } from '../../components/Social';
 import { FilterPills, PillSelect, SearchBox, StatusTag, Toolbar } from '../../components/Manage';
+import { Pager, usePaged } from '../../components/Pager';
 import { useAsync } from '../../lib/hooks';
 import { Select } from '../../components/Select';
 
@@ -150,6 +151,7 @@ function UsersTab({ classes, classFilter, onCreateClass }: { classes: ClassInfo[
   const [status, setStatus] = useState('');
   const params = new URLSearchParams({ ...(q.trim() && { q: q.trim() }), ...(role && { role }), ...(classFilter && { class_id: classFilter }), ...(status && { active: status }) });
   const list = useAsync((s) => api<UserRow[]>(`/ai/users?${params}`, { signal: s }), [params.toString()], `teach/users?${params}`);
+  const paged = usePaged(list.data || [], 20, params.toString());
   const [edit, setEdit] = useState<UserRow | 'new' | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [secret, setSecret] = useState<{ user: string; password: string; title: string } | null>(null);
@@ -197,7 +199,7 @@ function UsersTab({ classes, classFilter, onCreateClass }: { classes: ClassInfo[
           <table className="table">
             <thead><tr><th>Người dùng</th><th>Vai trò</th><th>Lớp</th><th>Đăng nhập gần nhất</th><th>Trạng thái</th><th /></tr></thead>
             <tbody>
-              {list.data.map((u) => (
+              {paged.items.map((u) => (
                 <tr key={u.user_id} className={u.is_active ? '' : 'row-dim'}>
                   <td className="td-main"><span className="doc-cell"><Avatar name={u.name} id={u.user_id} size={34} /><span style={{ minWidth: 0 }}><strong>{u.name}</strong><span className="td-sub">@{u.user_id}{u.email ? ` · ${u.email}` : ''}</span></span></span></td>
                   <td><Badge tone={ROLE_TONE[u.role]}>{ROLE_LABEL[u.role]}</Badge></td>
@@ -217,6 +219,7 @@ function UsersTab({ classes, classFilter, onCreateClass }: { classes: ClassInfo[
           </table>
         </div>
       )}
+      <Pager {...paged} unit="tài khoản" />
       {edit && <UserDialog row={edit === 'new' ? null : edit} classes={classes} defaultClass={classFilter} onClose={() => setEdit(null)}
         onSaved={(pw, uid) => { setEdit(null); list.reload(); if (pw) setSecret({ user: uid, password: pw, title: 'Đã tạo tài khoản' }); else toast('Đã lưu', 'success'); }} />}
       {importOpen && <ImportDialog classes={classes} defaultClass={classFilter} onClose={() => { setImportOpen(false); list.reload(); }} />}
