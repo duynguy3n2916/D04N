@@ -111,6 +111,7 @@ def list_courses_admin(user: Principal = Depends(require_teacher), db: Session =
     for c in rows:
         n_items = sum(len(ls.items) for ch in c.chapters for ls in ch.lessons)
         out.append({"course_id": str(c.id), "code": c.code, "title": c.title, "class_id": c.class_id,
+                    "created_by": c.created_by,
                     "class_ids": learning.course_class_ids(db, c),
                     "cover_url": learning.cover_url(c), "chapters": len(c.chapters), "items": int(n_items or 0)})
     return out

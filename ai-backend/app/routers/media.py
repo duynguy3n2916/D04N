@@ -216,6 +216,46 @@ def inline_upload_video(
     }
 
 
+class VideoUpdate(BaseModel):
+    title: str = Field(min_length=1, max_length=500)
+
+
+def _video_usage(db: Session, video_id: str) -> list[dict]:
+    """Các bài học đang dùng video (để màn cài đặt video cho biết xóa sẽ ảnh hưởng tới đâu)."""
+    rows = db.query(LessonItem).filter(LessonItem.video_id == video_id).all()
+    out = []
+    for it in rows:
+        ls = it.lesson
+        course = ls.chapter.course if ls and ls.chapter else None
+        out.append({"item_id": str(it.id), "item_title": it.title, "lesson_id": str(ls.id) if ls else None,
+                    "lesson_title": ls.title if ls else None, "course_id": str(course.id) if course else None,
+                    "course_title": course.title if course else None})
+    return out
+
+
+@router.get("/media/videos/{video_id}")
+def get_video(video_id: str, user: Principal = Depends(require_teacher), db: Session = Depends(get_db)):
+    v = db.get(MediaVideo, video_id)
+    if v is not None:
+        ensure_class_access(user, v.class_id)
+    elif not db.query(VideoTranscript.id).filter(VideoTranscript.video_id == video_id).first():
+        raise AppError(404, "NOT_FOUND", "Không tìm thấy video.")
+    return {**_video_dict(db, v, video_id), "used_in": _video_usage(db, video_id)}
+
+
+@router.patch("/media/videos/{video_id}")
+def update_video(video_id: str, req: VideoUpdate, user: Principal = Depends(require_teacher),
+                 db: Session = Depends(get_db)):
+    """Đổi tên video (màn cài đặt video)."""
+    v = db.get(MediaVideo, video_id)
+    if not v:
+        raise AppError(404, "NOT_FOUND", "Không tìm thấy video.")
+    ensure_class_access(user, v.class_id)
+    v.title = req.title.strip()
+    db.commit()
+    return {**_video_dict(db, v, video_id), "used_in": _video_usage(db, video_id)}
+
+
 @router.delete("/media/videos/{video_id}", status_code=200)
 def delete_video(video_id: str, background_tasks: BackgroundTasks, user: Principal = Depends(require_teacher), db: Session = Depends(get_db)):
     """Xóa video an toàn: Commit DB thành công mới tiến hành xóa file vật lý."""

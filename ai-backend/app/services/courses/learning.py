@@ -223,7 +223,12 @@ def set_course_class(db: Session, user: Principal, course_id, class_id: str, add
             db.add(CourseClass(course_id=course.id, class_id=class_id))
     else:
         if class_id == course.class_id:
-            raise AppError(409, "PRIMARY_CLASS", "Không gỡ được lớp chính của khóa học. Hãy gắn thêm lớp khác trước.")
+            # gỡ lớp chính: lớp gắn thêm đầu tiên lên làm lớp chính; không còn lớp nào thì khóa dùng cho mọi lớp
+            nxt = (db.query(CourseClass).filter(CourseClass.course_id == course.id, CourseClass.class_id != class_id)
+                   .order_by(CourseClass.class_id).first())
+            course.class_id = nxt.class_id if nxt else None
+            if nxt is not None:
+                db.delete(nxt)
         if link is not None:
             db.delete(link)
     db.commit()

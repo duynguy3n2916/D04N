@@ -1,4 +1,5 @@
 import random
+from typing import Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -47,7 +48,8 @@ class ManualQuestionCreate(BaseModel):
     video_id: str | None = None
     lesson_id: str | None = None
     content: str = Field(..., description="Nội dung câu hỏi")
-    options: list[str] = Field(..., description="Danh sách các đáp án (A, B, C, D...)")
+    type: Literal["multiple_choice", "true_false", "short_answer"] = "multiple_choice"
+    options: list[str] | None = Field(None, description="Các lựa chọn (trắc nghiệm); đúng/sai tự dùng [Đúng, Sai]; tự luận để trống")
     answer: str = Field(..., description="Đáp án đúng (chính xác nội dung hoặc index)")
     explanation: str | None = Field(None, description="Giải thích đáp án")
     difficulty: Difficulty = Field(default="medium", description="Độ khó của câu hỏi")
@@ -87,14 +89,29 @@ def create_manual_question(
 ):
     """API cho phép giáo viên chủ động soạn câu hỏi mới vào Ngân hàng câu hỏi."""
     
-    # 1. Sửa hardcode: Dùng req.difficulty thay vì "medium"
+    # 3 loại: trắc nghiệm (nhiều lựa chọn), đúng/sai (lựa chọn cố định), tự luận (đáp án mẫu, không có lựa chọn)
+    answer = req.answer.strip()
+    if not req.content.strip() or not answer:
+        raise AppError(400, "BAD_REQUEST", "Cần nội dung câu hỏi và đáp án.")
+    options: list[str] | None
+    if req.type == "true_false":
+        options = ["Đúng", "Sai"]
+    elif req.type == "multiple_choice":
+        options = [o.strip() for o in (req.options or []) if o and o.strip()]
+        if len(options) < 2:
+            raise AppError(400, "BAD_REQUEST", "Câu trắc nghiệm cần ít nhất 2 lựa chọn.")
+    else:
+        options = None
+    if options is not None and answer not in options:
+        raise AppError(400, "BAD_REQUEST", "Đáp án đúng phải là một trong các lựa chọn.")
     payload_data = {
         "question": req.content.strip(),
-        "options": req.options,
-        "correct_answer": req.answer.strip(),
+        "options": options,
+        "correct_answer": answer,
+        "correct_index": options.index(answer) if options is not None else None,
         "explanation": req.explanation.strip() if req.explanation else "",
-        "type": "multiple_choice",
-        "difficulty": req.difficulty # <-- SỬA DÒNG NÀY
+        "type": req.type,
+        "difficulty": req.difficulty,
     }
     
     # 2. Khởi tạo bản ghi QuestionBankItem chuẩn xác

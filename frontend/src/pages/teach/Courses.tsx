@@ -6,7 +6,9 @@ import { PillSelect } from '../../components/Manage';
 import { Button, confirmDialog, Empty, ErrorBox, Field, IconButton, Modal, Spinner, useToast } from '../../components/ui';
 import { api, errorText, mediaUrl, pollJob, uploadLabel, type ClassInfo, type ItemType } from '../../lib/api';
 import { useAsync } from '../../lib/hooks';
-import { chapterNo, lessonNo, lessonNumbers } from '../../lib/numbering';
+import { chapterNo, lessonNo, lessonNumbers, stripNo } from '../../lib/numbering';
+import { Pager, usePaged } from '../../components/Pager';
+import { SearchBox, Toolbar, FilterPills } from '../../components/Manage';
 import { Link, navigate } from '../../lib/router';
 import { TYPE_ICON, TYPE_LABEL } from '../Learn';
 import { ManualCreateDialog } from '../../components/ManualCreateDialog';
@@ -31,6 +33,7 @@ interface CourseRow {
   code: string;
   title: string;
   class_id: string | null;
+  class_ids?: string[];
   cover_url?: string | null;
   created_by?: string | null;
   can_manage?: boolean;
@@ -71,13 +74,11 @@ function curriculumTitle(title: string): string {
 
 /** Tên chương/bài kèm số tự động ("Chương 1: …", "Bài 3: …"), bỏ qua nếu tên đã tự ghi số. */
 function numberedChapter(title: string, index: number): string {
-  const t = curriculumTitle(title);
-  const no = chapterNo(title, index);
-  return no ? `${no}: ${t}` : t;
+  return `${chapterNo(title, index)}: ${curriculumTitle(stripNo(title, 'chương'))}`;
 }
 function numberedLesson(title: string, n: number | undefined): string {
   const no = lessonNo(title, n);
-  return no ? `${no}: ${title}` : title;
+  return no ? `${no}: ${stripNo(title, 'bài')}` : title;
 }
 
 // ---------------------------------------------------------------- Ảnh bìa
@@ -145,6 +146,16 @@ export function Courses() {
   const list = useAsync((s) => api<CourseRow[]>('/ai/courses', { signal: s }), [], 'teach/courses');
   const classes = useAsync((s) => api<ClassInfo[]>('/ai/classes', { signal: s }), [], 'teach/classes');
   const myClasses = (classes.data || []).filter((c) => c.is_active !== false);
+  const me = useAsync((s) => api<CurrentUser>('/ai/learn/me', { signal: s }), [], 'auth/me');
+  const className = (cid: string) => { const k = classes.data?.find((x) => x.class_id === cid); return k?.name && k.name !== cid ? k.name : cid; };
+  const [kw, setKw] = useState('');
+  const [who, setWho] = useState<'' | 'all-classes' | 'mine'>('');
+  const classesOf = (c: CourseRow) => (c.class_ids?.length ? c.class_ids : c.class_id ? [c.class_id] : []);
+  const isMine = (c: CourseRow) => !!me.data && !!c.created_by && c.created_by === me.data.user_id;
+  const allCourses = list.data || [];
+  const shown = allCourses.filter((c) => (!who || (who === 'mine' ? isMine(c) : classesOf(c).length === 0))
+    && (!kw.trim() || `${c.title} ${c.code}`.toLowerCase().includes(kw.trim().toLowerCase())));
+  const paged = usePaged(shown, 12, [kw, who]);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ title: '', description: '', class_id: '' });
   const [cover, setCover] = useState<File | null>(null);
@@ -169,13 +180,21 @@ export function Courses() {
       {list.loading && !list.data && <Spinner />}
       {list.error && <ErrorBox message={list.error} onRetry={list.reload} />}
       {list.data && !list.data.length && <Empty title="Chưa có khóa học nào">Bấm “Tạo khóa học” để bắt đầu.</Empty>}
+      {!!allCourses.length && <Toolbar>
+        <SearchBox value={kw} onChange={setKw} placeholder="Tìm khóa học…" />
+        <FilterPills<'' | 'all-classes' | 'mine'> label="Lọc khóa học" value={who} onChange={setWho} options={[
+          { id: '', label: 'Tất cả', count: allCourses.length },
+          { id: 'all-classes', label: 'Mọi lớp', count: allCourses.filter((c) => !classesOf(c).length).length },
+          { id: 'mine', label: 'Của tôi', count: allCourses.filter(isMine).length }]} />
+      </Toolbar>}
+      {!!allCourses.length && !shown.length && <Empty title="Không có khóa học nào khớp">Thử bỏ bớt bộ lọc hoặc từ khóa.</Empty>}
       <div className="course-grid">
-        {list.data?.map((c) => (
+        {paged.items.map((c) => (
           <Link key={c.course_id} to={`/teach/courses/${c.course_id}`} className="course-card">
             <CourseCover url={c.cover_url} />
             <span className="course-card-body">
               <strong>{c.title}</strong>
-              <span className="muted small">{c.class_id ? `Lớp ${c.class_id}` : 'Mọi lớp'}</span>
+              <span className="muted small">{classesOf(c).length ? `Lớp ${classesOf(c).map(className).join(', ')}` : 'Mọi lớp'}</span>
               <span className="course-card-foot">
                 <span className="muted small" style={{ fontWeight: 800 }}>{c.chapters} chương · {c.items} mục học</span>
                 <Icon name="chevronRight" />
@@ -184,6 +203,7 @@ export function Courses() {
           </Link>
         ))}
       </div>
+      <Pager {...paged} unit="khóa học" />
       <Modal open={open} onClose={() => setOpen(false)} title="Tạo khóa học">
         <div className="modal-body">
           <CoverPicker file={cover} onChange={setCover} />
@@ -288,7 +308,9 @@ export function CourseEditor({ courseId }: { courseId: string }) {
         const findLesson = (id: string) => { for (const ch of chapters) { const i = ch.lessons.findIndex((l) => l.lesson_id === id); if (i >= 0) return { ch, ls: ch.lessons[i], li: i }; } return null; };
         const findItem = (id: string) => { for (const ch of chapters) for (const ls of ch.lessons) { const i = ls.items.findIndex((x) => x.item_id === id); if (i >= 0) return { ch, ls, it: ls.items[i], ii: i }; } return null; };
         const first = chapters.find((ch) => ch.lessons.length)?.lessons[0];
-        let s: Sel = sel || (first ? { kind: 'lesson', id: first.lesson_id } : { kind: 'course' });
+        let s: Sel = sel || (first ? { kind: 'lesson', id: first.lesson_id } : chapters[0] ? { kind: 'chapter', id: chapters[0].chapter_id } : { kind: 'course' });
+        // Bỏ màn chi tiết mục học: chọn mục thì xem bài chứa mục đó.
+        if (s.kind === 'item') { const hit = findItem(s.id); s = hit ? { kind: 'lesson', id: hit.ls.lesson_id } : { kind: 'course' }; }
         if ((s.kind === 'lesson' && !findLesson(s.id)) || (s.kind === 'item' && !findItem(s.id)) || (s.kind === 'chapter' && !chapters.some((x) => x.chapter_id === (s as { id: string }).id))) s = { kind: 'course' };
         const on = (k: Sel['kind'], id?: string) => s.kind === k && (k === 'course' || (s as { id: string }).id === id);
 
@@ -301,7 +323,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
           return (
             <div key={it.item_id} className="tree-item">
               <span className={`type-ico type-${it.type}`}><Icon name={TYPE_ICON[it.type]} size={18} /></span>
-              <button type="button" className="ce-link" onClick={() => setSel({ kind: 'item', id: it.item_id })}>
+              <button type="button" className="ce-link" onClick={() => { if (canManage) setDlg({ kind: 'item', lesson: ls, item: it }); }}>
                 <strong>{displayTitle}</strong>
                 <span className="td-sub">{displayTitle === it.title ? `${TYPE_LABEL[it.type]} · ${itemMeta(it)}` : itemMeta(it)}</span>
               </button>
@@ -321,12 +343,15 @@ export function CourseEditor({ courseId }: { courseId: string }) {
         };
 
         let detail: ReactNode = null;
-        if (courseSettings || s.kind === 'course') {
+        if (courseSettings) {
           detail = (<>
             <CoverEditor course={c} canManage={canManage} onChanged={tree.setData} />
+            <CourseInfoEditor course={c} canManage={canManage} onChanged={tree.setData} />
             <CourseClasses course={c} canManage={canManage} onChanged={tree.setData} />
-            {canManage && <div className="row"><Button variant="ghost" icon="edit" onClick={() => setDlg({ kind: 'course' })}>Sửa thông tin</Button><span className="grow" /><Button variant="danger-ghost" icon="trash" onClick={delCourse}>Xóa khóa học</Button></div>}
+            {canManage && <div className="row"><span className="grow" /><Button variant="danger-ghost" icon="trash" onClick={delCourse}>Xóa khóa học</Button></div>}
           </>);
+        } else if (s.kind === 'course') {
+          detail = null; // khóa chưa có chương: chỉ hiện dòng hướng dẫn bên dưới; thông tin khóa nằm trong Cài đặt
         } else if (s.kind === 'chapter') {
           const ci = chapters.findIndex((x) => x.chapter_id === s.id); const ch = chapters[ci];
           detail = (<>
@@ -393,16 +418,6 @@ export function CourseEditor({ courseId }: { courseId: string }) {
               <Button size="sm" icon="plus" onClick={() => setDlg({ kind: 'item', lesson: ls })}>Thêm mục học</Button>
             </div>}
           </>);
-        } else {
-          const { ls, it, ii } = findItem(s.id)!;
-          detail = (<>
-            <div className="ce-head"><span className="ce-context-label">{TYPE_LABEL[it.type]}</span><h2>{itemDisplayTitle(ls, it)}</h2><p className="muted">{itemMeta(it)}{it.has_content ? '' : ' · chưa có nội dung'}</p></div>
-            <div className="card ce-list">{itemRow(ls, it, ii)}</div>
-            <div className="row">
-              {canManage && <Button icon="edit" onClick={() => setDlg({ kind: 'item', lesson: ls, item: it })}>Sửa nội dung</Button>}
-              <Button variant="ghost" icon="chevronLeft" onClick={() => setSel({ kind: 'lesson', id: ls.lesson_id })}>Về bài học</Button>
-            </div>
-          </>);
         }
 
         return (
@@ -424,7 +439,7 @@ export function CourseEditor({ courseId }: { courseId: string }) {
             <div className="ce-detail">
               {!courseSettings && !chapters.length && s.kind === 'course' && <Empty title="Khóa học chưa có chương nào">{canManage ? 'Bấm “Thêm chương” ở cột trái, sau đó thêm bài và các mục học.' : 'Khóa học hiện chưa có nội dung chương bài.'}</Empty>}
               {detail}
-              {courseSettings && !chapters.length && canManage && <Button size="sm" icon="plus" onClick={() => setDlg({ kind: 'chapter' })}>Thêm chương đầu tiên</Button>}
+
             </div>
           </div>
         );
@@ -556,6 +571,31 @@ function TitleDialog({ title, initial, onClose, onSave }: { title: string; initi
   );
 }
 
+/** Tên + mô tả khóa học sửa ngay trong màn cài đặt; nút Lưu chỉ hiện khi có thay đổi. */
+function CourseInfoEditor({ course, canManage, onChanged }: { course: AdminCourse; canManage: boolean; onChanged: (c: AdminCourse) => void }) {
+  const toast = useToast();
+  const [f, setF] = useState({ title: course.title, description: course.description || '' });
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setF({ title: course.title, description: course.description || '' }); }, [course.course_id, course.title, course.description]);
+  const dirty = f.title.trim() !== course.title || f.description !== (course.description || '');
+  const save = async () => {
+    setBusy(true);
+    try { onChanged(await api<AdminCourse>(`/ai/courses/${course.course_id}`, { method: 'PATCH', json: { title: f.title.trim(), description: f.description } })); toast('Đã lưu thông tin khóa học', 'success'); }
+    catch (e) { toast(errorText(e), 'error'); } finally { setBusy(false); }
+  };
+  return (
+    <section className="card col" style={{ gap: 10, marginBottom: 14 }}>
+      <strong>Thông tin khóa học</strong>
+      <Field label="Tên khóa học"><input value={f.title} disabled={!canManage} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
+      <Field label="Mô tả"><textarea value={f.description} disabled={!canManage} placeholder="Giới thiệu ngắn về khóa học cho học sinh…" onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
+      {canManage && dirty && <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => setF({ title: course.title, description: course.description || '' })}>Hủy</Button>
+        <Button size="sm" icon="check" loading={busy} disabled={!f.title.trim()} onClick={save}>Lưu</Button>
+      </div>}
+    </section>
+  );
+}
+
 /** Gắn một khóa học cho nhiều lớp: giáo viên chỉ thêm được lớp mình phụ trách. */
 function CourseClasses({ course, canManage, onChanged }: { course: AdminCourse; canManage: boolean; onChanged: (c: AdminCourse) => void }) {
   const toast = useToast();
@@ -570,6 +610,7 @@ function CourseClasses({ course, canManage, onChanged }: { course: AdminCourse; 
   };
   const remove = async (cid: string) => {
     if (!canManage) return;
+    if (linked.length === 1 && !await confirmDialog(`Gỡ lớp ${cid}? Khóa học sẽ dùng chung cho mọi lớp cho tới khi bạn thêm lớp khác.`, { okLabel: 'Gỡ lớp' })) return;
     try { onChanged(await api<AdminCourse>(`/ai/courses/${course.course_id}/classes/${encodeURIComponent(cid)}`, { method: 'DELETE' })); toast('Đã gỡ lớp', 'success'); }
     catch (e) { toast(errorText(e), 'error'); }
   };
@@ -578,12 +619,15 @@ function CourseClasses({ course, canManage, onChanged }: { course: AdminCourse; 
       <strong>Lớp được học khóa này</strong>
       <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
         {linked.length === 0 && <span className="muted small">Khóa học dùng chung cho mọi lớp.</span>}
-        {linked.map((cid) => (
-          <span key={cid} className="chip">
-            {cid}{cid === course.class_id ? ' (lớp chính)' : ''}
-            {canManage && cid !== course.class_id && <button className="chip-x" aria-label={`Gỡ lớp ${cid}`} onClick={() => remove(cid)}>×</button>}
-          </span>
-        ))}
+        {linked.map((cid) => {
+          const k = mine.data?.find((x) => x.class_id === cid);
+          return (
+            <span key={cid} className="chip">
+              {k?.name && k.name !== cid ? `${k.name} (${cid})` : cid}
+              {canManage && <button className="chip-x" aria-label={`Gỡ lớp ${cid}`} title="Gỡ lớp" onClick={() => remove(cid)}>×</button>}
+            </span>
+          );
+        })}
       </div>
       {canManage && !!addable.length && (
         <div className="row" style={{ gap: 8 }}>

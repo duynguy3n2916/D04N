@@ -88,3 +88,21 @@ def test_export_random_pick_across_lessons(client, teacher):
     assert sum(html.count(f"qp4-b{b} câu {n}") for b in (1, 2) for n in range(3)) == 4
     r = client.get("/ai/teacher/question-bank/export?lesson_id=qp4-b1&pick=9&format=html", headers=teacher)
     assert r.status_code == 400 and r.json()["error"]["code"] == "NOT_ENOUGH_QUESTIONS"
+
+
+def test_manual_question_types(client, teacher):
+    _course(client, teacher, "qp9")
+    tf = client.post("/ai/questions/manual", headers=teacher, json={
+        "lesson_id": "qp9-b1", "content": "Java có đa kế thừa lớp?", "type": "true_false", "answer": "Sai"})
+    assert tf.status_code == 201, tf.text
+    sa = client.post("/ai/questions/manual", headers=teacher, json={
+        "lesson_id": "qp9-b1", "content": "Đóng gói là gì?", "type": "short_answer", "answer": "Ẩn dữ liệu sau phương thức"})
+    assert sa.status_code == 201, sa.text
+    bad = client.post("/ai/questions/manual", headers=teacher, json={
+        "lesson_id": "qp9-b1", "content": "x?", "type": "multiple_choice", "options": ["A", "B"], "answer": "C"})
+    assert bad.status_code in (400, 422)
+    rows = {r["item_id"]: r for r in client.get("/ai/teacher/question-bank", headers=teacher).json()}
+    assert rows[tf.json()["item_id"]]["type"] == "true_false"
+    assert rows[tf.json()["item_id"]]["options"] == ["Đúng", "Sai"]
+    assert rows[sa.json()["item_id"]]["type"] == "short_answer"
+    assert not rows[sa.json()["item_id"]]["options"]

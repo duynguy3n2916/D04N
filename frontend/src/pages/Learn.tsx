@@ -6,7 +6,7 @@ import { api, apiBlob, errorText, mediaUrl, type CourseSummary, type CourseTree,
 import { useAuth } from '../lib/auth';
 import { useNotifications } from '../lib/notifications';
 import { useAsync } from '../lib/hooks';
-import { chapterNo, lessonNo, lessonNumbers } from '../lib/numbering';
+import { chapterNo, lessonNo, lessonNumbers, stripNo } from '../lib/numbering';
 import { Link, navigate } from '../lib/router';
 
 export const TYPE_ICON: Record<string, IconName> = { video: 'play', slide: 'slide', reading: 'book', quiz: 'star' };
@@ -165,7 +165,7 @@ function CourseOutline({ tree, filter }: { tree: CourseTree; filter: Filter }) {
         return (
           <section key={ch.chapter_id} className="card outline-card">
             <header className="oc-head">
-              <div>{chapterNo(ch.title, ci) && <span className="oc-kicker">{chapterNo(ch.title, ci)}</span>}<h2>{ch.title}</h2></div>
+              <div><span className="oc-kicker">{chapterNo(ch.title, ci)}</span><h2>{stripNo(ch.title, 'chương')}</h2></div>
               <span className="muted">{chDone}/{chTotal} mục</span>
             </header>
             {visible.map((ls) => {
@@ -176,7 +176,7 @@ function CourseOutline({ tree, filter }: { tree: CourseTree; filter: Filter }) {
                 <Fragment key={ls.lesson_id}>
                   <button type="button" className={`ol ${isOpen ? 'ol-open' : ''}`} aria-expanded={isOpen} onClick={() => toggle(ls.lesson_id)}>
                     <span className="ol-caret" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
-                    <span className="ol-title">{lessonNo(ls.title, lessonNums.get(ls.lesson_id)) && <span className="ol-no">{lessonNo(ls.title, lessonNums.get(ls.lesson_id))}: </span>}{ls.title}</span>
+                    <span className="ol-title">{lessonNo(ls.title, lessonNums.get(ls.lesson_id)) && <span className="ol-no">{lessonNo(ls.title, lessonNums.get(ls.lesson_id))}: </span>}{stripNo(ls.title, 'bài')}</span>
                     <span className="ol-bar" aria-hidden="true"><i style={{ width: `${p * 100}%` }} /></span>
                     <span className="ol-count">{ls.items_done}/{ls.items_total}</span>
                     {locked ? <span className="oi-chip oi-chip-locked"><Icon name="lock" size={13} /></span> : <span className="ol-spacer" />}

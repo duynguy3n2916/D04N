@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Modal, Field, Button, ErrorBox, Spinner, Empty, Badge } from './ui';
 import { api, errorText } from '../lib/api';
 import { useAsync } from '../lib/hooks';
-import { LessonSelect } from '../pages/teach/QuestionBank';
+import { GeneratePanel, LessonSelect } from '../pages/teach/QuestionBank';
 
 interface BankItem {
   item_id: string;
@@ -15,23 +15,37 @@ interface BankItem {
   type: string;
 }
 
+const TF = ['Đúng', 'Sai'];
+
 const DIFFICULTIES = [
   { value: 'easy', label: 'Dễ', tone: 'green' as const },
   { value: 'medium', label: 'Vừa', tone: 'blue' as const },
   { value: 'hard', label: 'Khó', tone: 'red' as const },
 ];
 
-export function ManualCreateDialog({ defaultLesson = '', onClose, onSaved }: { defaultLesson?: string; onClose: () => void; onSaved: () => void }) {
+type QType = 'multiple_choice' | 'true_false' | 'short_answer';
+const QTYPES: { value: QType; label: string }[] = [
+  { value: 'multiple_choice', label: 'Trắc nghiệm' },
+  { value: 'true_false', label: 'Đúng/Sai' },
+  { value: 'short_answer', label: 'Tự luận' },
+];
+
+/** Popup "Tạo câu hỏi" dùng chung cho Ngân hàng câu hỏi và trang Khóa học: tự soạn (3 loại), AI soạn, hoặc chọn từ kho.
+ *  defaultLesson: khóa cố định bài đích (mở từ một bài trong Khóa học). initialLesson: chỉ chọn sẵn, vẫn đổi được. */
+export function ManualCreateDialog({ defaultLesson = '', initialLesson = '', onClose, onSaved, onGenerated }: {
+  defaultLesson?: string; initialLesson?: string; onClose: () => void; onSaved: () => void; onGenerated?: (lesson: string) => void;
+}) {
   // ĐÍCH ĐẾN: Nơi câu hỏi sẽ được lưu vào
-  const [lessonId, setLessonId] = useState(defaultLesson); 
-  
+  const [lessonId, setLessonId] = useState(defaultLesson || initialLesson);
+
   // BỘ LỌC NGUỒN: Mặc định lọc theo bài hiện tại nếu có
-  const [sourceFilter, setSourceFilter] = useState(defaultLesson); 
+  const [sourceFilter, setSourceFilter] = useState(defaultLesson);
 
   // Khóa bài học đích nếu mở từ một mục học cụ thể
   const isLessonLocked = Boolean(defaultLesson);
 
-  const [mode, setMode] = useState<'create' | 'select'>('create');
+  const [mode, setMode] = useState<'create' | 'ai' | 'select'>('create');
+  const [qtype, setQtype] = useState<QType>('multiple_choice');
   
   // STATE TẠO MỚI: Bổ sung difficulty (mặc định 'medium')
   const [f, setF] = useState({ 
@@ -64,9 +78,13 @@ export function ManualCreateDialog({ defaultLesson = '', onClose, onSaved }: { d
     if (!lessonId) return setErr('Vui lòng chọn bài học đích cho câu hỏi này.');
     if (!f.question.trim()) return setErr('Vui lòng nhập nội dung câu hỏi.');
     
-    const validOpts = f.options.filter(o => o.trim() !== '');
-    if (validOpts.length < 2) return setErr('Vui lòng nhập ít nhất 2 lựa chọn (đáp án).');
-    if (!f.correct_answer || !validOpts.includes(f.correct_answer)) return setErr('Vui lòng tích chọn một đáp án đúng.');
+    const validOpts = qtype === 'true_false' ? TF : f.options.filter(o => o.trim() !== '');
+    if (qtype === 'short_answer') {
+      if (!f.correct_answer.trim()) return setErr('Vui lòng nhập đáp án mẫu.');
+    } else {
+      if (validOpts.length < 2) return setErr('Vui lòng nhập ít nhất 2 lựa chọn (đáp án).');
+      if (!f.correct_answer || !validOpts.includes(f.correct_answer)) return setErr('Vui lòng tích chọn một đáp án đúng.');
+    }
 
     setBusy(true); setErr(null);
     try {
@@ -74,9 +92,10 @@ export function ManualCreateDialog({ defaultLesson = '', onClose, onSaved }: { d
         method: 'POST',
         json: { 
           lesson_id: lessonId, 
-          content: f.question, 
-          options: validOpts, 
-          answer: f.correct_answer, 
+          content: f.question,
+          type: qtype,
+          options: qtype === 'short_answer' ? null : validOpts,
+          answer: f.correct_answer.trim(),
           explanation: f.explanation,
           difficulty: f.difficulty
         }
@@ -114,7 +133,7 @@ export function ManualCreateDialog({ defaultLesson = '', onClose, onSaved }: { d
   };
 
   return (
-    <Modal open onClose={onClose} title="Thêm câu hỏi kiểm tra" wide dismissable={!busy}>
+    <Modal open onClose={onClose} title="Tạo câu hỏi" wide dismissable={!busy}>
       <div className="modal-body" style={{ overscrollBehavior: 'contain' }}>
         
         {/* ĐÍCH ĐẾN: Khóa nếu mở từ trang Khóa học */}
@@ -146,12 +165,22 @@ export function ManualCreateDialog({ defaultLesson = '', onClose, onSaved }: { d
         </Field>
 
         <div className="seg" role="group" style={{ alignSelf: 'flex-start', marginBottom: 12 }}>
-          <button type="button" className={mode === 'create' ? 'on' : ''} onClick={() => setMode('create')}>Soạn câu mới</button>
+          <button type="button" className={mode === 'create' ? 'on' : ''} onClick={() => setMode('create')}>Tự soạn</button>
+          <button type="button" className={mode === 'ai' ? 'on' : ''} onClick={() => setMode('ai')}>AI soạn</button>
           <button type="button" className={mode === 'select' ? 'on' : ''} onClick={() => setMode('select')}>Chọn từ kho</button>
         </div>
 
         {mode === 'create' && (
           <>
+            <Field label="Loại câu hỏi">
+              <div className="seg" role="group" style={{ alignSelf: 'flex-start', width: 'fit-content', display: 'inline-flex' }}>
+                {QTYPES.map((t) => (
+                  <button key={t.value} type="button" className={qtype === t.value ? 'on' : ''}
+                    onClick={() => { setQtype(t.value); setF({ ...f, correct_answer: '' }); }}>{t.label}</button>
+                ))}
+              </div>
+            </Field>
+
             <Field label="Nội dung câu hỏi">
               <textarea autoFocus placeholder="Ví dụ: Định nghĩa nào sau đây đúng nhất về Machine Learning?" value={f.question} onChange={(e) => setF({ ...f, question: e.target.value })} />
             </Field>
@@ -176,6 +205,7 @@ export function ManualCreateDialog({ defaultLesson = '', onClose, onSaved }: { d
               </div>
             </Field>
             
+            {qtype === 'multiple_choice' && (
             <fieldset className="col" style={{ gap: 8, border: 'none', padding: 0 }}>
               <legend className="field-label" style={{ fontWeight: 600, fontSize: 14, marginBottom: 6 }}>Các đáp án (Nhập nội dung và Tích chọn đáp án đúng)</legend>
               {f.options.map((o, i) => (
@@ -190,11 +220,28 @@ export function ManualCreateDialog({ defaultLesson = '', onClose, onSaved }: { d
                 </div>
               ))}
             </fieldset>
+            )}
+            {qtype === 'true_false' && (
+              <Field label="Đáp án đúng">
+                <div className="seg" role="group" style={{ alignSelf: 'flex-start', width: 'fit-content', display: 'inline-flex' }}>
+                  {TF.map((o) => <button key={o} type="button" className={f.correct_answer === o ? 'on' : ''} onClick={() => setF({ ...f, correct_answer: o })}>{o}</button>)}
+                </div>
+              </Field>
+            )}
+            {qtype === 'short_answer' && (
+              <Field label="Đáp án mẫu" hint="Dùng để chấm và hiển thị cho học sinh sau khi trả lời.">
+                <textarea value={f.correct_answer} onChange={(e) => setF({ ...f, correct_answer: e.target.value })} placeholder="Câu trả lời đúng hoặc các ý chính cần có" />
+              </Field>
+            )}
 
             <Field label="Giải thích (Tùy chọn)">
               <textarea placeholder="Hiển thị cho học sinh xem sau khi trả lời..." value={f.explanation} onChange={(e) => setF({ ...f, explanation: e.target.value })} />
             </Field>
           </>
+        )}
+
+        {mode === 'ai' && (
+          <GeneratePanel lesson={lessonId} onCancel={onClose} onDone={(code) => (onGenerated ? onGenerated(code) : onSaved())} />
         )}
 
         {mode === 'select' && (
@@ -249,9 +296,9 @@ export function ManualCreateDialog({ defaultLesson = '', onClose, onSaved }: { d
           </div>
         )}
         
-        {err && <ErrorBox message={err} />}
-        
-        <div className="row" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+        {err && mode !== 'ai' && <ErrorBox message={err} />}
+
+        {mode !== 'ai' && <div className="row" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
           <Button variant="ghost" onClick={onClose} disabled={busy}>Hủy</Button>
           {mode === 'create' ? (
             <Button icon="check" loading={busy} onClick={saveCreate}>Lưu & Duyệt ngay</Button>
@@ -260,7 +307,7 @@ export function ManualCreateDialog({ defaultLesson = '', onClose, onSaved }: { d
                Thêm {selectedIds.length > 0 ? selectedIds.length : ''} câu vào bài {lessonId}
              </Button>
           )}
-        </div>
+        </div>}
       </div>
     </Modal>
   );

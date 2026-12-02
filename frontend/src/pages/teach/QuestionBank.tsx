@@ -9,6 +9,7 @@ import { LessonScopePicker, QuestionPicker, type PickChapter } from '../../compo
 import { Icon } from '../../components/Icon';
 import { BulkBar, Check, FilterPills, PillSelect, SearchBox, StatusTag, Toolbar, useSelection } from '../../components/Manage';
 import { Select } from '../../components/Select';
+import { Pager, usePaged } from '../../components/Pager';
 
 interface BankItem {
   item_id: string; generation_id: string | null; status: string; edited: boolean; lesson_id: string | null; created_at: string;
@@ -53,7 +54,7 @@ export function LessonSelect({ value, onChange, allowAll }: { value: string; onC
 }
 
 const DIFF: Record<string, string> = { easy: 'Dễ', medium: 'Vừa', hard: 'Khó' };
-const TYPE: Record<string, string> = { multiple_choice: 'Trắc nghiệm', true_false: 'Đúng/Sai', short_answer: 'Tự luận ngắn' };
+export const TYPE: Record<string, string> = { multiple_choice: 'Trắc nghiệm', true_false: 'Đúng/Sai', short_answer: 'Tự luận ngắn' };
 
 export function QuestionBank() {
   const toast = useToast();
@@ -93,7 +94,6 @@ export function QuestionBank() {
     }
   }, [bank.data]);
 
-  const [genOpen, setGenOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [edit, setEdit] = useState<BankItem | null>(null);
   const [exportOpen, setExportOpen] = useState<false | { ids?: string[] }>(false);
@@ -123,7 +123,9 @@ export function QuestionBank() {
   const toggleGroup = (code: string) => setCollapsed((s) => { const n = new Set(s); if (n.has(code)) n.delete(code); else n.add(code); return n; });
   const groupSize = new Map<string, number>();
   for (const r of rows) groupSize.set(r.lesson_id || '', (groupSize.get(r.lesson_id || '') || 0) + 1);
-  const sel = useSelection(rows.map((q) => q.item_id));
+  const paged = usePaged(rows, 25, [scope, status, q_, typeF, srcF]);
+  const view = paged.items;
+  const sel = useSelection(view.map((q) => q.item_id));
   const [open, setOpen] = useState<string | null>(null);
   const bulk = async (to: 'approved' | 'rejected') => {
     const ids = sel.selected;
@@ -138,8 +140,7 @@ export function QuestionBank() {
         actions={
           <div className="row" style={{ gap: 8 }}>
             <Button variant="ghost" icon="doc" onClick={() => setExportOpen({})}>Xuất đề</Button>
-            <Button variant="ghost" icon="plus" onClick={() => setCreateOpen(true)}>Tạo thủ công</Button>
-            <Button icon="wand" onClick={() => setGenOpen(true)}>AI soạn câu hỏi</Button>
+            <Button icon="plus" onClick={() => setCreateOpen(true)}>Tạo câu hỏi</Button>
           </div>
         } />
       <CourseScope courses={trees.data} loading={trees.loading || bank.loading} error={trees.error || bank.error} onRetry={() => { trees.reload(); bank.reload(); }}
@@ -159,7 +160,7 @@ export function QuestionBank() {
           <option value="">Mọi nguồn</option><option value="ai">AI soạn</option><option value="manual">Thủ công</option>
         </PillSelect>
       </Toolbar>
-      {bank.data && !scoped.length && <Empty title="Chưa có câu hỏi ở đây">Bấm “AI soạn câu hỏi”, AI sẽ soạn nháp từ tài liệu của bài để bạn duyệt.</Empty>}
+      {bank.data && !scoped.length && <Empty title="Chưa có câu hỏi ở đây">Bấm “Tạo câu hỏi” để tự soạn hoặc để AI soạn từ tài liệu của bài.</Empty>}
       {bank.data && !!scoped.length && !rows.length && <Empty title="Không có câu nào khớp">Thử bỏ bớt bộ lọc hoặc từ khóa.</Empty>}
       {!!rows.length && (
         <div className="table-wrap">
@@ -169,12 +170,12 @@ export function QuestionBank() {
               <th>Câu hỏi</th><th>Bài</th><th>Loại</th><th>Nguồn</th><th>Trạng thái</th><th className="td-actions"><span className="sr-only">Thao tác</span></th>
             </tr></thead>
             <tbody>
-              {rows.map((q, idx) => {
+              {view.map((q, idx) => {
                 const isOpen = open === q.item_id;
                 const code = q.lesson_id || '';
-                const head = grouped && (idx === 0 || (rows[idx - 1].lesson_id || '') !== code);
+                const head = grouped && (idx === 0 || (view[idx - 1].lesson_id || '') !== code);
                 const hidden = grouped && collapsed.has(code);
-                const groupIds = head ? rows.filter((r) => (r.lesson_id || '') === code).map((r) => r.item_id) : [];
+                const groupIds = head ? view.filter((r) => (r.lesson_id || '') === code).map((r) => r.item_id) : [];
                 return (
                   <Fragment key={q.item_id}>
                     {head && (
@@ -228,6 +229,7 @@ export function QuestionBank() {
           </table>
         </div>
       )}
+      <Pager {...paged} unit="câu hỏi" />
       </CourseScope>
       <BulkBar count={sel.selected.length} noun="câu" onClear={sel.clear}>
         <Button size="sm" icon="check" onClick={() => bulk('approved')}>Duyệt</Button>
@@ -238,18 +240,19 @@ export function QuestionBank() {
           if (ok.length) setExportOpen({ ids: ok });
         }}>Xuất đề từ câu đã chọn</Button>
       </BulkBar>
-      {genOpen && <GenerateDialog defaultLesson={lesson} onClose={() => setGenOpen(false)} onDone={(code) => { setGenOpen(false); setLesson(code); setStatus('draft'); bank.reload(); }} />}
       {exportOpen && <ExportDialog courses={trees.data || []} defaultCourse={scope.course} defaultLesson={lesson} questions={everything}
         presetIds={exportOpen.ids} onClose={() => setExportOpen(false)} />}
       {edit && <BankEditor item={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); bank.reload(); }} />}
-      {createOpen && <ManualCreateDialog defaultLesson={lesson} onClose={() => setCreateOpen(false)} onSaved={() => { setCreateOpen(false); bank.reload(); toast('Đã tạo và duyệt câu hỏi mới', 'success'); }} />}
+      {createOpen && <ManualCreateDialog initialLesson={lesson} onClose={() => setCreateOpen(false)}
+        onSaved={() => { setCreateOpen(false); bank.reload(); toast('Đã lưu câu hỏi', 'success'); }}
+        onGenerated={(code) => { setCreateOpen(false); setLesson(code); setStatus('draft'); bank.reload(); }} />}
     </>
   );
 }
 
-function GenerateDialog({ defaultLesson, onClose, onDone }: { defaultLesson: string; onClose: () => void; onDone: (lesson: string) => void }) {
+/** Phần "AI soạn" trong popup Tạo câu hỏi: chọn nguồn của bài, số câu, loại câu. Bài học do popup cha chọn. */
+export function GeneratePanel({ lesson, onDone, onCancel }: { lesson: string; onDone: (lesson: string) => void; onCancel: () => void }) {
   const toast = useToast();
-  const [lesson, setLesson] = useState(defaultLesson);
   const [selected, setSelected] = useState<string[]>([]);
   const sources = useAsync(async (s) => ({ lesson, items: lesson
     ? await api<TeachingSource[]>(`/ai/teacher/sources?lesson_id=${encodeURIComponent(lesson)}`, { signal: s }) : [] }), [lesson]);
@@ -265,53 +268,52 @@ function GenerateDialog({ defaultLesson, onClose, onDone }: { defaultLesson: str
     try {
       const r = await api<{ generated: number; requested: number }>('/ai/teacher/generate-quiz', { json: { lesson_id: lesson,
         document_ids: selectedIds, count, question_types: types, context_query: focus || null } });
-      toast(`AI đã soạn ${r.generated}/${r.requested} câu — hãy xem lại và duyệt`, 'success');
+      toast(`AI đã soạn ${r.generated}/${r.requested} câu, hãy xem lại và duyệt`, 'success');
       onDone(lesson);
     } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
   };
   const toggle = (t: string) => setTypes((xs) => (xs.includes(t) ? xs.filter((x) => x !== t) : [...xs, t]));
+  const ready = !!lesson && !!types.length && !!selectedIds.length && !sources.loading && !sources.error;
   return (
-    <Modal open onClose={onClose} title="AI soạn câu hỏi" dismissable={!busy}>
-      <form className="modal-body" onSubmit={(e) => { e.preventDefault(); if (lesson && types.length && selectedIds.length && !sources.loading && !busy) run(); }}>
-        <Field label="Bài học"><LessonSelect value={lesson} onChange={(code) => { setLesson(code); setSelected([]); }} /></Field>
-        {lesson && <fieldset className="card col" style={{ gap: 10 }} disabled={busy}>
-          <legend className="field-label">Nguồn để AI soạn câu hỏi</legend>
-          <p className="small muted" style={{ margin: 0 }}>Chọn một hoặc nhiều nguồn. AI chỉ đọc nội dung đã chọn.</p>
-          {sources.loading && <Spinner />}
-          {sources.error && <ErrorBox message={sources.error} onRetry={sources.reload} />}
-          {!sources.loading && !sources.error && !available.length && <p className="small muted">
-            Chưa có nguồn sẵn sàng. Thêm slide, bài đọc hoặc video có phụ đề vào bài học trước.
-          </p>}
-          {available.length > 0 && <>
-            <div className="row">
-              <Button type="button" size="sm" variant="ghost" onClick={() => setSelected(available.map((s) => s.document_id))}>Chọn tất cả</Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setSelected([])}>Bỏ chọn</Button>
-              <span className="small muted">Đã chọn {selectedIds.length}/{available.length} nguồn</span>
-            </div>
-            <div className="col" style={{ gap: 10, maxHeight: 220, overflowY: 'auto' }}>
-              {available.map((source) => <label key={source.document_id} className="check">
-                <input type="checkbox" checked={selectedIds.includes(source.document_id)} onChange={(e) => setSelected((ids) =>
-                  e.target.checked ? [...ids, source.document_id] : ids.filter((id) => id !== source.document_id))} />
-                <span><b>{SOURCE_KIND[source.kind]}</b> · {source.title}</span>
-              </label>)}
-            </div>
-          </>}
-        </fieldset>}
-        <div className="form-grid">
-          <Field label="Số câu"><input type="number" min={1} max={20} value={count} onChange={(e) => setCount(Number(e.target.value))} /></Field>
-          <Field label="Tập trung vào (tùy chọn)"><input value={focus} onChange={(e) => setFocus(e.target.value)} placeholder="VD: tính đóng gói" /></Field>
-        </div>
-        <div className="row">
-          {Object.entries(TYPE).map(([k, v]) => <label key={k} className="check"><input type="checkbox" checked={types.includes(k)} onChange={() => toggle(k)} />{v}</label>)}
-        </div>
-        {busy && <p className="small" style={{ fontWeight: 600 }}>AI đang đọc tài liệu và soạn câu hỏi, có thể mất 10–40 giây…</p>}
-        {err && <ErrorBox message={err} />}
-        <div className="row" style={{ justifyContent: 'flex-end' }}>
-          <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Hủy</Button>
-          <Button type="submit" icon="wand" loading={busy} disabled={!lesson || !types.length || !selectedIds.length || sources.loading || !!sources.error}>Soạn câu hỏi</Button>
-        </div>
-      </form>
-    </Modal>
+    <div className="col" style={{ gap: 12 }}>
+      {!lesson && <p className="small muted">Chọn bài học ở trên để AI đọc nguồn của bài đó.</p>}
+      {lesson && <fieldset className="card col" style={{ gap: 10 }} disabled={busy}>
+        <legend className="field-label">Nguồn để AI soạn câu hỏi</legend>
+        <p className="small muted" style={{ margin: 0 }}>Chọn một hoặc nhiều nguồn. AI chỉ đọc nội dung đã chọn.</p>
+        {sources.loading && <Spinner />}
+        {sources.error && <ErrorBox message={sources.error} onRetry={sources.reload} />}
+        {!sources.loading && !sources.error && !available.length && <p className="small muted">
+          Chưa có nguồn sẵn sàng. Thêm slide, bài đọc hoặc video có phụ đề vào bài học trước.
+        </p>}
+        {available.length > 0 && <>
+          <div className="row">
+            <Button type="button" size="sm" variant="ghost" onClick={() => setSelected(available.map((s) => s.document_id))}>Chọn tất cả</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setSelected([])}>Bỏ chọn</Button>
+            <span className="small muted">Đã chọn {selectedIds.length}/{available.length} nguồn</span>
+          </div>
+          <div className="col" style={{ gap: 10, maxHeight: 220, overflowY: 'auto' }}>
+            {available.map((source) => <label key={source.document_id} className="check">
+              <input type="checkbox" checked={selectedIds.includes(source.document_id)} onChange={(e) => setSelected((ids) =>
+                e.target.checked ? [...ids, source.document_id] : ids.filter((id) => id !== source.document_id))} />
+              <span><b>{SOURCE_KIND[source.kind]}</b> · {source.title}</span>
+            </label>)}
+          </div>
+        </>}
+      </fieldset>}
+      <div className="form-grid">
+        <Field label="Số câu"><input type="number" min={1} max={20} value={count} onChange={(e) => setCount(Number(e.target.value))} /></Field>
+        <Field label="Tập trung vào (tùy chọn)"><input value={focus} onChange={(e) => setFocus(e.target.value)} placeholder="VD: tính đóng gói" /></Field>
+      </div>
+      <div className="row">
+        {Object.entries(TYPE).map(([k, v]) => <label key={k} className="check"><input type="checkbox" checked={types.includes(k)} onChange={() => toggle(k)} />{v}</label>)}
+      </div>
+      {busy && <p className="small" style={{ fontWeight: 600 }}>AI đang đọc tài liệu và soạn câu hỏi, có thể mất 10–40 giây…</p>}
+      {err && <ErrorBox message={err} />}
+      <div className="row" style={{ justifyContent: 'flex-end' }}>
+        <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>Hủy</Button>
+        <Button type="button" icon="wand" loading={busy} disabled={!ready} onClick={run}>Soạn câu hỏi</Button>
+      </div>
+    </div>
   );
 }
 

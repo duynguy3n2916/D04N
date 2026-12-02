@@ -33,12 +33,16 @@ def test_course_shared_across_classes(client, teacher, admin):
     gv_b = token(client, "gv-shared-b", "teacher", ["lop-b"])
     assert any(c["course_id"] == cid for c in client.get("/ai/courses", headers=gv_b).json())
 
-    # gỡ lớp B; không gỡ được lớp chính
+    # gỡ lớp B
     r = client.delete(f"/ai/courses/{cid}/classes/lop-b", headers=admin)
     assert r.status_code == 200 and r.json()["class_ids"] == ["lop-a"]
     assert client.get(f"/ai/learn/courses/{cid}", headers=sv_b).status_code == 404
+    # gỡ được cả lớp chính (chọn nhầm lớp lúc tạo): lớp gắn thêm lên làm lớp chính, hết lớp thì dùng cho mọi lớp
+    client.post(f"/ai/courses/{cid}/classes", headers=admin, json={"class_id": "lop-b"})
     r = client.delete(f"/ai/courses/{cid}/classes/lop-a", headers=admin)
-    assert r.status_code == 409 and r.json()["error"]["code"] == "PRIMARY_CLASS"
+    assert r.status_code == 200 and r.json()["class_id"] == "lop-b" and r.json()["class_ids"] == ["lop-b"]
+    r = client.delete(f"/ai/courses/{cid}/classes/lop-b", headers=admin)
+    assert r.status_code == 200 and r.json()["class_id"] is None and r.json()["class_ids"] == []
 
 
 def test_shared_course_lessons_and_submissions(client, teacher, admin, fake_llm):

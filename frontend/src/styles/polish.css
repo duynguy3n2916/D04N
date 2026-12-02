@@ -708,3 +708,23 @@ html::-webkit-scrollbar, .sidenav::-webkit-scrollbar { display: none; }
 .qp-random { background: var(--bg-soft); border-radius: var(--radius-sm); padding: 8px 10px; flex-wrap: wrap; }
 .qbank-group td { background: var(--t-wash); font-weight: 700; padding-top: 10px; padding-bottom: 10px; cursor: pointer; }
 .qbank-group td .muted { font-weight: 400; }
+
+/* ---------- Phân trang + thanh lọc theo khóa/bài (danh sách quản lý) ---------- */
+.pager { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin: 16px 0 4px; }
+.pager-info { font-size: 13.5px; color: var(--muted); }
+.pager-info b { color: var(--ink); font-weight: 700; }
+.pager-btns { display: inline-flex; align-items: center; gap: 4px; }
+.pager-btn { min-width: 34px; height: 34px; padding: 0 8px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.pager-btn:hover:not(:disabled) { border-color: var(--brand-line); color: var(--brand-strong); }
+.pager-btn.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.pager-btn:disabled { opacity: .4; cursor: default; }
+.pager-gap { padding: 0 4px; color: var(--muted); }
+.cs-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.cs-filters-label { font-size: 13px; font-weight: 600; color: var(--muted); margin-right: 2px; }
+.list-count { font-size: 13.5px; color: var(--muted); margin: -4px 0 10px; }
+
+/* Khung câu hỏi/soạn câu hỏi ở chế độ thu nhỏ: con trong cột cuộn không được co lại
+   (khối có overflow:hidden co về 0 rồi bị cắt, khiến không cuộn được tới phần dưới). */
+.teacher-question-content > *, .teacher-create-mode > *, .teacher-transcript-segments > * { flex-shrink: 0; }
+.video-editor-workspace.watch-mode > .side { flex-direction: column; }
+.teacher-question-content .teacher-question-editor { overflow: visible; }

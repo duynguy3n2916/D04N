@@ -7,6 +7,12 @@ import { api, type CourseTree } from '../../lib/api';
 import { useAsync } from '../../lib/hooks';
 import { C } from '../../lib/theme';
 
+// Bỏ "Chương N:" / "Bài N:" giáo viên tự gõ ở đầu tên, vì số luôn tính theo vị trí (giống bản web).
+const stripNo = (title: string, word: string) => {
+  const rest = (title || '').replace(new RegExp(`^\\s*${word}\\s*\\d+\\s*[:.\\-–—·)]?\\s*`, 'i'), '');
+  return rest.trim() ? rest : title;
+};
+
 export default function Course() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const data = useAsync((signal) => api<CourseTree>(`/ai/learn/courses/${id}`, { signal }), [id]);
@@ -29,7 +35,7 @@ export default function Course() {
           )}
           {c.chapters.map((ch, ci) => (
             <View key={ch.chapter_id} style={{ gap: 8, marginTop: 6 }}>
-              <Kicker>{/^\s*chương(\s|\d|$)/i.test(ch.title) ? ch.title : `Chương ${ci + 1}: ${ch.title}`}</Kicker>
+              <Kicker>{`Chương ${ci + 1}: ${stripNo(ch.title, 'chương')}`}</Kicker>
               <ListCard>
                 {ch.lessons.map((l, i) => {
                   n += 1;
@@ -44,7 +50,7 @@ export default function Course() {
                         {done ? <Ionicons name="checkmark" size={18} color={C.white} /> : <Text style={{ fontWeight: '800', color: started ? C.white : C.brandStrong }}>{n}</Text>}
                       </View>
                       <View style={{ flex: 1, gap: 2 }}>
-                        <Text style={{ fontSize: 16, fontWeight: '700' }}>{l.title}</Text>
+                        <Text style={{ fontSize: 16, fontWeight: '700' }}>{stripNo(l.title, 'bài')}</Text>
                         <Text style={{ fontSize: 13, color: C.muted }}>{l.items_done}/{l.items_total} mục{started ? ' · đang học' : ''}</Text>
                       </View>
                       <Ionicons name="chevron-forward" size={18} color={C.muted} />

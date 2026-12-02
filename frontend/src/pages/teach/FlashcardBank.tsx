@@ -5,6 +5,7 @@ import { Button, Empty, ErrorBox, Field, Modal, Spinner, useToast } from '../../
 import { api, errorText } from '../../lib/api';
 import { useAsync } from '../../lib/hooks';
 import { CourseScope, useCourseTrees, useScope } from '../../components/CourseScope';
+import { Pager, usePaged } from '../../components/Pager';
 import { Select } from '../../components/Select';
 
 interface AiCard { card_id: string; lesson_code: string; lesson_title?: string; front: string; back: string; status: 'draft' | 'approved' | 'rejected'; sources: { label: string; display?: string }[] }
@@ -31,28 +32,31 @@ export function FlashcardBank() {
   const [pick, setPick] = useState('');
   const [targetOpen, setTargetOpen] = useState(false);
   // Thẻ gắn theo mã bài (lesson_code). API lấy theo từng bài, nên "Tất cả bài trong khóa" = gộp thẻ của mọi bài trong khóa.
-  const codes = course ? course.lessons.map((l) => l.code).filter(Boolean) : [];
+  // chưa chọn khóa = xem thẻ của mọi khóa
+  const inScopeCourses = course ? [course] : (trees.data || []);
+  const codes = inScopeCourses.flatMap((c) => c.lessons.map((l) => l.code)).filter(Boolean);
   const list = useAsync(async (s) => {
     if (!codes.length) return [] as AiCard[];
     const res = await Promise.allSettled(codes.map((code) => api<AiCard[]>(`/ai/lessons/${encodeURIComponent(code)}/flashcards`, { signal: s })));
     return res.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
   }, [codes.join('|')]);
-  const titleOf = new Map((course?.lessons || []).map((l) => [l.code, l.title]));
+  const titleOf = new Map(inScopeCourses.flatMap((c) => c.lessons.map((l) => [l.code, l.title] as const)));
   const inCourse = (list.data || []).map((c) => (c.lesson_title ? c : { ...c, lesson_title: titleOf.get(c.lesson_code) }));
   const all = lesson ? inCourse.filter((c) => c.lesson_code === lesson) : inCourse;
   const rows = all.filter((c) => (!status || c.status === status) && (!q || `${c.front} ${c.back}`.toLowerCase().includes(q.toLowerCase())));
-  const sel = useSelection(rows.map((c) => c.card_id));
+  const paged = usePaged(rows, 20, [scope, status, q]);
+  const sel = useSelection(paged.items.map((c) => c.card_id));
   const n = (s: AiCard['status']) => all.filter((c) => c.status === s).length;
 
-  const choices = course ? course.lessons.filter((l) => l.code) : [];
+  const choices = inScopeCourses.flatMap((c) => c.lessons.filter((l) => l.code));
   const target = lesson || (choices.some((l) => l.code === pick) ? pick : choices[0]?.code || '');
   const generate = async () => {
-    if (!target) { toast(course ? 'Khóa này chưa có bài nào để soạn thẻ' : 'Chọn một khóa học trước', 'error'); return; }
+    if (!target) { toast('Chưa có bài nào để soạn thẻ', 'error'); return; }
     setBusy(true);
     try {
       const r = await api<AiCard[]>(`/ai/lessons/${encodeURIComponent(target)}/flashcards/generate`, { json: { count } });
       toast(`AI đã soạn ${r.length} thẻ nháp`, 'success'); setStatus('draft');
-      if (!lesson) setScope({ course: scope.course, lesson: target });
+      if (!lesson) { const owner = inScopeCourses.find((c) => c.lessonCodes.has(target)); if (owner) setScope({ course: owner.course_id, lesson: target }); }
       setTargetOpen(false);
       list.reload();
     } catch (e) { toast(errorText(e), 'error'); } finally { setBusy(false); }
@@ -66,15 +70,15 @@ export function FlashcardBank() {
   return (
     <>
       <PageHeader title="Thẻ ghi nhớ" sub="AI soạn thẻ hỏi–đáp từ bài đọc, slide và lời giảng. Học sinh chỉ ôn các thẻ bạn đã duyệt."
-        actions={course && <div className="row" style={{ gap: 8 }}>
+        actions={<div className="row" style={{ gap: 8 }}>
           <Select variant="pill" value={count} onChange={(v) => setCount(Number(v))} aria-label="Số thẻ AI soạn">{[5, 10, 15, 20].map((v) => <option key={v} value={v}>{v} thẻ</option>)}</Select>
           <Button icon="wand" loading={busy} disabled={busy || !choices.length} onClick={() => lesson ? generate() : setTargetOpen(true)}>AI soạn thẻ</Button>
         </div>} />
       <CourseScope courses={trees.data} loading={trees.loading} error={trees.error} onRetry={trees.reload}
         scope={scope} onChange={setScope} unit="thẻ"
         compactLessons
-        countLesson={(l) => (course?.lessons.includes(l) && list.data ? inCourse.filter((c) => c.lesson_code === l.code).length : null)}
-        countCourse={(c) => (c.course_id === course?.course_id && list.data ? inCourse.length : null)}>
+        countLesson={(l) => (list.data ? inCourse.filter((c) => c.lesson_code === l.code).length : null)}
+        countCourse={(c) => (list.data ? inCourse.filter((x) => c.lessonCodes.has(x.lesson_code)).length : null)}>
       <Toolbar>
         <SearchBox value={q} onChange={setQ} placeholder="Tìm thẻ…" />
         <FilterPills<St> label="Trạng thái" value={status} onChange={setStatus}
@@ -82,7 +86,7 @@ export function FlashcardBank() {
       </Toolbar>
       {list.loading && !list.data && <Spinner />}
       {list.error && <ErrorBox message={list.error} onRetry={list.reload} />}
-      {list.data && !all.length && <Empty title={lesson ? 'Bài này chưa có thẻ' : 'Khóa này chưa có thẻ'}>
+      {list.data && !all.length && <Empty title={lesson ? 'Bài này chưa có thẻ' : 'Chưa có thẻ nào ở đây'}>
         {lesson ? 'Bấm “AI soạn thẻ”, AI sẽ soạn nháp từ học liệu của bài để bạn duyệt.' : 'Chọn bài trong bộ chọn phía trên rồi bấm “AI soạn thẻ”.'}</Empty>}
       {!!all.length && !rows.length && <Empty title="Không có thẻ nào khớp">Thử bỏ bớt bộ lọc hoặc từ khóa.</Empty>}
       {!!rows.length && (
@@ -93,7 +97,7 @@ export function FlashcardBank() {
               <th>Mặt trước / mặt sau</th><th>Nguồn</th><th>Trạng thái</th>
             </tr></thead>
             <tbody>
-              {rows.map((c) => (
+              {paged.items.map((c) => (
                 <tr key={c.card_id} className={`row-click ${sel.has(c.card_id) ? 'row-on' : ''}`} onClick={() => setEditing(c)}>
                   <td className="td-check"><Check checked={sel.has(c.card_id)} onChange={() => sel.toggle(c.card_id)} label={`Chọn thẻ: ${c.front}`} /></td>
                   <td className="td-main"><strong>{c.front}</strong><span className="td-sub">{c.back}</span></td>
@@ -105,6 +109,7 @@ export function FlashcardBank() {
           </table>
         </div>
       )}
+      <Pager {...paged} unit="thẻ" />
       </CourseScope>
       <BulkBar count={sel.selected.length} noun="thẻ" onClear={sel.clear}>
         <Button size="sm" icon="check" onClick={() => bulk('approved')}>Duyệt</Button>
@@ -115,9 +120,9 @@ export function FlashcardBank() {
           <p className="muted small" style={{ margin: 0 }}>Chọn bài học để AI tạo thẻ nháp từ học liệu của bài.</p>
           <Field label="Bài học">
             <Select variant="field" value={target} onChange={setPick} searchable={choices.length > 10} aria-label="Bài học để soạn thẻ">
-              {course?.chapters.map((ch, i) => <optgroup key={`${ch.title}-${i}`} label={ch.title}>
+              {inScopeCourses.flatMap((co) => co.chapters.map((ch, i) => <optgroup key={`${co.course_id}-${i}`} label={inScopeCourses.length > 1 ? `${co.title} · ${ch.title}` : ch.title}>
                 {ch.lessons.filter((l) => l.code).map((l) => <option key={l.lesson_id} value={l.code}>{l.title}</option>)}
-              </optgroup>)}
+              </optgroup>))}
             </Select>
           </Field>
           <div className="row" style={{ justifyContent: 'flex-end' }}>
