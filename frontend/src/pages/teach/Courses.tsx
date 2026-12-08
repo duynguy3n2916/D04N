@@ -146,7 +146,7 @@ export function Courses() {
   const list = useAsync((s) => api<CourseRow[]>('/ai/courses', { signal: s }), [], 'teach/courses');
   const classes = useAsync((s) => api<ClassInfo[]>('/ai/classes', { signal: s }), [], 'teach/classes');
   const myClasses = (classes.data || []).filter((c) => c.is_active !== false);
-  const me = useAsync((s) => api<CurrentUser>('/ai/learn/me', { signal: s }), [], 'auth/me');
+  const me = useAsync((s) => api<CurrentUser>('/ai/learn/me', { signal: s }), [], 'learn/me-profile');
   const className = (cid: string) => { const k = classes.data?.find((x) => x.class_id === cid); return k?.name && k.name !== cid ? k.name : cid; };
   const [kw, setKw] = useState('');
   const [who, setWho] = useState<'' | 'all-classes' | 'mine'>('');
@@ -239,7 +239,7 @@ type Sel = { kind: 'course' } | { kind: 'chapter' | 'lesson' | 'item'; id: strin
 
 export function CourseEditor({ courseId }: { courseId: string }) {
   const toast = useToast();
-  const me = useAsync((s) => api<CurrentUser>('/ai/learn/me', { signal: s }), [], 'auth/me');
+  const me = useAsync((s) => api<CurrentUser>('/ai/learn/me', { signal: s }), [], 'learn/me-profile');
   const tree = useAsync((s) => api<AdminCourse>(`/ai/courses/${courseId}`, { signal: s }), [courseId], `teach/course/${courseId}`);
   const [dlg, setDlg] = useState<Dialog | null>(null);
   const [addQuizLesson, setAddQuizLesson] = useState<string | null>(null);

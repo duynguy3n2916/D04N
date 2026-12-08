@@ -67,8 +67,8 @@ export function AccountSection() {
 
       <div className="card col" style={{ gap: 12 }}>
         <h2>Lớp học</h2>
-        {me.data && !me.data.classes.length && <p className="muted" style={{ fontWeight: 600 }}>Bạn chưa thuộc lớp nào.</p>}
-        {me.data?.classes.map((c) => (
+        {me.data && !me.data.classes?.length && <p className="muted" style={{ fontWeight: 600 }}>Bạn chưa thuộc lớp nào.</p>}
+        {me.data?.classes?.map((c) => (
           <div key={c.class_id} className="row" style={{ justifyContent: 'space-between' }}>
             <span className="row" style={{ gap: 8 }}><Icon name="school" size={20} /><strong>{c.name}</strong><span className="muted small">{c.class_id}</span>
               {c.join_code && <span className="code-chip" title="Mã vào lớp">{c.join_code}</span>}</span>
