@@ -212,7 +212,7 @@ export default function CoachChat() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={headerHeight}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior="padding" keyboardVerticalOffset={headerHeight}>
       <Stack.Screen options={{ title }} />
       <ScrollView ref={scrollRef} contentContainerStyle={{ padding: 16, gap: 14, flexGrow: 1 }} onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}>
         {loading && <ActivityIndicator color={C.brand} style={{ marginTop: 32 }} />}

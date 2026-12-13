@@ -177,7 +177,7 @@ export default function DirectChat() {
   const seen = !!(lastMine && t?.other_read_at && lastMine.created_at && new Date(t.other_read_at) >= new Date(lastMine.created_at));
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={headerHeight}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior="padding" keyboardVerticalOffset={headerHeight}>
       <Stack.Screen options={{
         headerTitle: () => t ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>

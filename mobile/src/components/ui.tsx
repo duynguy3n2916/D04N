@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import type { ComponentProps, ReactNode } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { useContext, type ComponentProps, type ReactNode } from 'react';
+import { HeaderHeightContext } from 'expo-router/react-navigation';
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, RefreshControl, ScrollView, StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { C, R, S, shadow } from '../lib/theme';
 import { Text } from './Text';
@@ -10,16 +11,19 @@ import { Text } from './Text';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
-/** Khung cuộn của một màn hình, có kéo xuống để tải lại. */
+/** Khung cuộn của một màn hình, có kéo xuống để tải lại. Bàn phím hiện lên thì nội dung được đẩy lên, không bị che. */
 export function Screen({ children, onRefresh, refreshing, style }: {
   children: ReactNode; onRefresh?: () => void; refreshing?: boolean; style?: StyleProp<ViewStyle>;
 }) {
+  const headerHeight = useContext(HeaderHeightContext) ?? 0;
   return (
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior="padding" keyboardVerticalOffset={headerHeight}>
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={[{ padding: S.lg, gap: 14, paddingBottom: 40 }, style]}
       keyboardShouldPersistTaps="handled"
       refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={C.brand} colors={[C.brand]} /> : undefined}>
       {children}
     </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 

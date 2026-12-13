@@ -1,7 +1,7 @@
 import { useEventListener } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Linking, Modal, Pressable, ScrollView, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Linking, Modal, Pressable, ScrollView, View } from 'react-native';
 import { Text, TextInput } from '../Text';
 import { Button, Card, Muted, Pill, Row, st } from '../ui';
 import { api, ApiError, errorText, fmtTime, mediaUrl, type AnswerResult, type PublicQuestion, type TranscriptSegment } from '../../lib/api';
@@ -167,7 +167,7 @@ export function VideoItem({ item, onCompleted, goNext }: ItemProps) {
       )}
 
       <Modal visible={!!popup} transparent animationType="slide" onRequestClose={() => { if (popup?.result) resume(); }}>
-        <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(25,29,19,0.45)' }}>
+        <KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(25,29,19,0.45)' }}>
           <View style={{ backgroundColor: C.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, gap: 12, maxHeight: '85%' }}>
             <ScrollView contentContainerStyle={{ gap: 12 }} keyboardShouldPersistTaps="handled">
               <Text style={{ color: C.brand, fontWeight: '800', fontSize: 12 }}>CÂU HỎI TẠI {fmtTime(popup?.question.timestamp)}</Text>
@@ -201,7 +201,7 @@ export function VideoItem({ item, onCompleted, goNext }: ItemProps) {
               ? <Button title="Xem tiếp video" icon="play" onPress={resume} />
               : <Button title="Trả lời" onPress={submit} busy={busy} disabled={popup?.question.options?.length ? selected === null : !text.trim()} />}
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

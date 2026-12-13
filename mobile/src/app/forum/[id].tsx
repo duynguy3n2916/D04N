@@ -75,7 +75,7 @@ export default function ThreadScreen() {
   );
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={headerHeight}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior="padding" keyboardVerticalOffset={headerHeight}>
       <Stack.Screen options={{ title: t?.lesson_title || t?.lesson_code || 'Thảo luận' }} />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
         {data.loading && !t && <Spinner />}
