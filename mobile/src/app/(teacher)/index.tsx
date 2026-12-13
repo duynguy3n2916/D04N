@@ -59,7 +59,7 @@ export default function ClassProgress() {
             <Kpi label="Chưa đạt" value={String(inCourse.length - passed)} />
             <Kpi label="Điểm trung bình" value={avg != null ? `${avg}%` : '—'} />
           </View>
-          <Row>
+          <Row style={{ flexWrap: 'wrap' }}>
             <Pill label="Tất cả" active={result === 'all'} onPress={() => setResult('all')} count={inCourse.length} />
             <Pill label="Đạt" active={result === 'passed'} onPress={() => setResult('passed')} count={passed} />
             <Pill label="Chưa đạt" active={result === 'failed'} onPress={() => setResult('failed')} count={inCourse.length - passed} />

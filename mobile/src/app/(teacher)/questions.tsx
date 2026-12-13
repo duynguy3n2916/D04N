@@ -47,7 +47,7 @@ export default function Questions() {
   const countIn = (code: string) => (bank.data || []).filter((q) => (q.lesson_id || '') === code).length;
   return (
     <Screen onRefresh={() => { bank.reload(); stats.reload(); }} refreshing={bank.loading && !!bank.data}>
-      <Row>
+      <Row style={{ flexWrap: 'wrap' }}>
         <Pill label="Chờ duyệt" active={status === 'pending'} onPress={() => { setStatus('pending'); setLessonF(''); }} count={s?.pending} />
         <Pill label="Đã duyệt" active={status === 'approved'} onPress={() => { setStatus('approved'); setLessonF(''); }} count={s?.approved} />
         <Pill label="Từ chối" active={status === 'rejected'} onPress={() => { setStatus('rejected'); setLessonF(''); }} count={s?.rejected} />

@@ -34,7 +34,7 @@ export default function Forum() {
     <Screen onRefresh={list.reload} refreshing={list.loading && !!list.data}>
       {classes.error && <ErrorBox message={classes.error} onRetry={classes.reload} />}
       <ClassPicker classes={classes.data || []} value={cid} onChange={setPicked} counts={noti?.forum_by_class} />
-      <Row>
+      <Row style={{ flexWrap: 'wrap' }}>
         <Pill label="Chưa trả lời" active={sort === 'unanswered'} onPress={() => setSort('unanswered')} />
         <Pill label="Mới nhất" active={sort === 'new'} onPress={() => setSort('new')} />
         <Pill label="Nổi bật" active={sort === 'top'} onPress={() => setSort('top')} />

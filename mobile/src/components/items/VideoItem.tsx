@@ -137,10 +137,11 @@ export function VideoItem({ item, onCompleted, goNext }: ItemProps) {
         </View>
       )}
       <Row style={{ padding: 12, paddingBottom: 4 }}>
-        <Pill label="Toàn bộ phụ đề" active={tab === 'subs'} onPress={() => setTab('subs')} count={segments.length} />
-        <Pill label="Câu hỏi" active={tab === 'questions'} onPress={() => setTab('questions')} count={questions.length} />
-        <View style={{ flex: 1 }} />
-        {goNext && <Button small variant="soft" title="Tiếp" icon="arrow-forward" onPress={goNext} />}
+        <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <Pill label="Phụ đề" active={tab === 'subs'} onPress={() => setTab('subs')} count={segments.length} />
+          <Pill label="Câu hỏi" active={tab === 'questions'} onPress={() => setTab('questions')} count={questions.length} />
+        </View>
+        {goNext && <Button small variant="soft" title="Tiếp" icon="arrow-forward" onPress={goNext} style={{ flexShrink: 0 }} />}
       </Row>
       {tab === null ? null : tab === 'subs' ? (
         segments.length ? (
