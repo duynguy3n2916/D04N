@@ -9,6 +9,8 @@ import type { ItemProps } from '../Lesson';
 export function ReadingItem({ item, onCompleted, setContext, askTutor, goNext, nextLabel }: ItemProps) {
   const md = item.reading?.content_md || '';
   const { html, headings } = useMemo(() => renderMarkdown(md), [md]);
+  // React 19 so sánh theo tham chiếu: object mới mỗi lần render sẽ ghi lại innerHTML và làm mất vùng bôi đen
+  const inner = useMemo(() => ({ __html: html }), [html]);
   const articleRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<string | null>(headings[0]?.id || null);
   const [sel, setSel] = useState<{ text: string; x: number; y: number } | null>(null);
@@ -89,7 +91,7 @@ export function ReadingItem({ item, onCompleted, setContext, askTutor, goNext, n
         <div className="row muted small" style={{ gap: 8, marginBottom: 10, fontWeight: 600 }}>
           <Icon name="book" size={16} />Bài đọc · khoảng {minutes} phút{done && <> · <span style={{ color: 'var(--green-text)' }}>đã đọc xong</span></>}
         </div>
-        <div className="md" dangerouslySetInnerHTML={{ __html: html }} />
+        <div className="md" dangerouslySetInnerHTML={inner} />
         {sel && (
           <div className="sel-toolbar" style={{ left: sel.x, top: sel.y }} onMouseDown={(e) => e.preventDefault()}>
             <button onClick={() => { askTutor(sel.text); setSel(null); window.getSelection()?.removeAllRanges(); }}>

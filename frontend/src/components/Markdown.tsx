@@ -33,6 +33,7 @@ export function renderMarkdown(md: string): { html: string; headings: Heading[] 
 }
 
 export const Markdown = forwardRef<HTMLDivElement, { source: string; className?: string }>(function Markdown({ source, className }, ref) {
-  const { html } = useMemo(() => renderMarkdown(source), [source]);
-  return <div ref={ref} className={`md ${className || ''}`} dangerouslySetInnerHTML={{ __html: html }} />;
+  // giữ nguyên object giữa các lần render để React 19 không ghi lại innerHTML (làm mất vùng bôi đen)
+  const inner = useMemo(() => ({ __html: renderMarkdown(source).html }), [source]);
+  return <div ref={ref} className={`md ${className || ''}`} dangerouslySetInnerHTML={inner} />;
 });
