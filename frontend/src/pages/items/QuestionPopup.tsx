@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Icon } from '../../components/Icon';
-import { Markdown } from '../../components/Markdown';
 import { Button, celebrate } from '../../components/ui';
 import { fmtTime, type AnswerResult, type PublicQuestion } from '../../lib/api';
 
 /** Popup câu hỏi giữa video: chọn → Kiểm tra → giải thích → "Xem tiếp video" mới đóng. */
-export function QuestionPopup({ question, deadlineAt, result, onSubmit, onTimeout, onContinue, onAskTutor, onSeek }: {
+export function QuestionPopup({ question, deadlineAt, result, onSubmit, onTimeout, onContinue, onAskTutor }: {
   question: PublicQuestion | null;
   deadlineAt: number | null;
   result: AnswerResult | null;
@@ -13,7 +12,6 @@ export function QuestionPopup({ question, deadlineAt, result, onSubmit, onTimeou
   onTimeout: () => Promise<void>;
   onContinue: () => Promise<void>;
   onAskTutor: () => void;
-  onSeek?: (seconds: number | null | undefined) => void;
 }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [text, setText] = useState('');
@@ -104,7 +102,7 @@ export function QuestionPopup({ question, deadlineAt, result, onSubmit, onTimeou
 
         {!result ? (
           <div className="qfoot">
-            <span className="muted small">Hết giờ, Tutor sẽ tự giải thích đáp án.</span>
+            <span className="muted small">Hết giờ, đáp án và lời giải sẽ tự hiện.</span>
             <Button size="lg" loading={busy} disabled={hasOptions ? selected === null : !text.trim()} onClick={check} style={{ minWidth: 180 }}>Kiểm tra</Button>
           </div>
         ) : (
@@ -114,27 +112,6 @@ export function QuestionPopup({ question, deadlineAt, result, onSubmit, onTimeou
               <div>
                 <h3>{timeout ? 'Hết giờ rồi' : ok ? `Chính xác!${result.xp_awarded ? ` +${result.xp_awarded} XP` : ''}` : result.verdict === 'partial' ? 'Đúng một phần' : 'Chưa đúng rồi'}</h3>
                 <p>{result.feedback}</p>
-                {result.tutor_status && result.tutor_status !== 'failed' && (
-                  <div className="tutor-explain" aria-live="polite">
-                    <span className="tutor-explain-head"><Icon name="sparkle" size={15} />Tutor AI giải thích</span>
-                    {result.tutor_status === 'pending'
-                      ? <span className="typing" aria-label="Tutor đang soạn lời giải thích"><i /><i /><i /></span>
-                      : <>
-                          <Markdown source={result.tutor_explanation || ''} />
-                          {!!result.tutor_sources?.length && (
-                            <div className="src-chips">{result.tutor_sources.map((s) => (
-                              <button key={s.label} className="src" title={s.display} disabled={s.source_type !== 'video'}
-                                onClick={() => s.source_type === 'video' && onSeek?.(s.start_time)}>
-                                <Icon name={s.source_type === 'video' ? 'play' : 'book'} size={14} /><span>{s.label} · {s.display}</span>
-                              </button>
-                            ))}</div>
-                          )}
-                        </>}
-                  </div>
-                )}
-                {result.tutor_status === 'failed' && (
-                  <p className="muted small" style={{ marginTop: 6 }}>Tutor AI chưa soạn được lời giải thích (lỗi khi gọi mô hình AI). Bấm “Hỏi Tutor thêm” để hỏi lại.</p>
-                )}
                 {!ok && <button className="src" style={{ marginTop: 8 }} onClick={onAskTutor}><Icon name="sparkle" size={14} />Hỏi Tutor thêm</button>}
               </div>
             </div>

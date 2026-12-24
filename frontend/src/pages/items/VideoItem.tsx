@@ -264,25 +264,6 @@ export function VideoItem({ item, onCompleted, setContext, registerNav, askTutor
   const popupRef = useRef(popup);
   popupRef.current = popup;
 
-  // Tutor AI đang soạn lời giải thích (chạy nền) -> thăm dò phiên tới khi có kết quả (tối đa ~40 giây)
-  const tutorPending = popup?.result?.tutor_status === 'pending';
-  useEffect(() => {
-    if (!tutorPending) return;
-    let tries = 0;
-    const id = setInterval(async () => {
-      tries += 1;
-      try {
-        const s = await api<SessionStatus>(`/ai/workflow/session?video_id=${encodeURIComponent(vid)}`);
-        const lr = s.last_result;
-        if (lr && lr.tutor_status && lr.tutor_status !== 'pending') {
-          setPopup((p) => (p?.result && p.result.question_id === lr.question_id
-            ? { ...p, result: { ...p.result, tutor_status: lr.tutor_status, tutor_explanation: lr.tutor_explanation, tutor_sources: lr.tutor_sources } } : p));
-        }
-      } catch { /* thử lại lần sau */ }
-      if (tries >= 27) setPopup((p) => (p?.result?.tutor_status === 'pending' ? { ...p, result: { ...p.result, tutor_status: 'failed' } } : p));
-    }, 1500);
-    return () => clearInterval(id);
-  }, [tutorPending, vid]);
   const onTimeout = useCallback(async () => {
     try {
       const r = await api<SessionStatus>('/ai/workflow/timeout', { json: { video_id: vid } });
@@ -456,7 +437,7 @@ export function VideoItem({ item, onCompleted, setContext, registerNav, askTutor
       {popup && (() => {
         const el = (
           <QuestionPopup question={popup.question} deadlineAt={popup.deadlineAt} result={popup.result}
-            onSubmit={submit} onTimeout={onTimeout} onContinue={resume} onSeek={(s) => { if (s != null) seek(s); }}
+            onSubmit={submit} onTimeout={onTimeout} onContinue={resume}
             onAskTutor={() => {
               if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
               askTutor(`${popup.question?.question || ''}\nĐáp án đúng: ${popup.result?.correct_answer || ''}`);

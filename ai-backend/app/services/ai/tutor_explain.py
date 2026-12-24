@@ -1,5 +1,8 @@
 """Tutor AI tự giải thích đáp án sau câu hỏi trong video.
 
+HIỆN KHÔNG ĐƯỢC GỌI (từ 2026-12-24): popup chỉ hiện lời giải có sẵn + nút "Hỏi Tutor thêm". Gọi lại `queue()`
+trong workflow.py nếu muốn bật lại.
+
 Luồng "2 AI": Question Agent (hoặc giáo viên) đặt câu hỏi -> học sinh hết giờ / trả lời sai ->
 Tutor AI (LLM thứ hai, độc lập với AI ra đề) đọc lại lời giảng quanh mốc câu hỏi + học liệu của bài
 và giải thích vì sao đáp án đúng, có trích nguồn [S#].

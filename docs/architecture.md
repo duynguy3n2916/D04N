@@ -370,10 +370,9 @@ flowchart LR
 ### 6.7 Interaction Orchestrator & Question Agent
 
 - **Trigger Engine** (code thuần, không LLM) kiểm tra guard; chỉ khi tất cả đạt mới gọi **Question Agent** (LLM) sinh đúng **1** câu.
-- **Hai AI độc lập:** Question Agent (AI thứ nhất) đặt câu hỏi từ lời giảng vừa xem. Khi học sinh **hết giờ** (`TIMEOUT → TUTOR_SELF_ANSWER`)
-  hoặc **trả lời sai**, **Tutor AI** (AI thứ hai, prompt `tutor.explain`) đọc lại lời giảng quanh mốc câu hỏi + học liệu của bài và
-  giải thích vì sao đáp án đúng (và vì sao lựa chọn của học sinh chưa đúng), có trích nguồn [S#]. Tutor chạy nền (job `tutor_explain`,
-  gửi sau khi transaction commit) nên popup hiện đáp án ngay, lời giải thích tới sau 1–3 giây; Tutor lỗi thì vẫn còn đáp án + lời giải gốc.
+- **Sau khi trả lời:** Question Agent đặt câu hỏi từ lời giảng vừa xem. Khi học sinh **hết giờ** (`TIMEOUT → TUTOR_SELF_ANSWER`)
+  hoặc **trả lời sai**, popup hiện ngay đáp án đúng và lời giải có sẵn của câu hỏi, không gọi thêm LLM. Muốn hiểu sâu hơn, học sinh bấm
+  **Hỏi Tutor thêm** để chuyển câu hỏi sang Tutor AI. (Bản trước tự chạy job `tutor_explain`; đã bỏ từ 2026-12-24 vì trùng lời giải.)
 - Frontend gửi **heartbeat** mỗi 30–60s (`video_time`, `is_playing`) qua `POST /ai/question-agent/trigger`; server tự quyết có hỏi hay không.
 - Chi tiết state machine ở mục 8.
 

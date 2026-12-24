@@ -195,8 +195,6 @@ export interface SessionStatus {
 export interface AnswerResult {
   type?: string; question_id: string; is_correct: boolean | null; verdict?: string; correct_answer: string; correct_index?: number | null;
   explanation?: string | null; feedback: string; xp_awarded?: number;
-  /** Tutor AI (AI thứ hai) giải thích sau khi hết giờ / trả lời sai */
-  tutor_status?: 'pending' | 'ready' | 'failed' | null; tutor_explanation?: string | null; tutor_sources?: Source[] | null;
 }
 export interface Source {
   label: string; display: string; chunk_id?: string | null; source_type?: string; source_id?: string | null; document_id?: string;

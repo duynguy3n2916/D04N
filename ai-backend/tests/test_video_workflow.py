@@ -184,13 +184,9 @@ def test_full_interaction_cycle(client, teacher, fake_llm):
     assert "Đáp án đúng" in st["last_result"]["feedback"]
     r = client.post(f"/ai/video-questions/{agent_qid}/answer", headers=student, json={"selected_index": 1})
     assert r.status_code == 409 and r.json()["error"]["code"] == "QUESTION_EXPIRED"
-    # AI thứ hai: Tutor tự giải thích đáp án của câu Question Agent đặt ra (chạy nền sau khi commit)
-    lr = client.get(f"/ai/workflow/session?video_id={VID}", headers=student).json()["last_result"]
-    assert lr["tutor_status"] == "ready" and "[S1]" in lr["tutor_explanation"] and lr["tutor_sources"]
+    # chỉ hiện đáp án + lời giải có sẵn, không gọi thêm Tutor AI
     kinds = [c["kind"] for c in fake_llm.calls]
-    assert "agent" in kinds and "explain" in kinds
-    explain_prompt = [c["user"] for c in fake_llm.calls if c["kind"] == "explain"][-1]
-    assert "hết giờ" in explain_prompt and "<tai_lieu>" in explain_prompt
+    assert "agent" in kinds and "explain" not in kinds
     reasons = [t["reason"] for t in st["transitions"]]
     assert "deadline_passed" in reasons and "agent_trigger" in reasons
 
@@ -272,25 +268,12 @@ def test_sweeper_applies_timeout(client, teacher, fake_llm):
     db.close()
 
 
-def test_wrong_answer_gets_tutor_explanation(client, teacher, fake_llm):
+def test_wrong_answer_shows_feedback_without_tutor_call(client, teacher, fake_llm):
     qid = _make_question(client, teacher, 140)
     student = token(client, "sv-wrong", "student", ["lop-a"])
     client.post("/ai/workflow/question-start", headers=student, json={"video_id": VID, "question_id": qid, "current_time": 140})
     r = client.post(f"/ai/video-questions/{qid}/answer", headers=student, json={"selected_index": 0}).json()
-    assert r["is_correct"] is False and r["tutor_status"] == "pending"
+    assert r["is_correct"] is False and r["feedback"]
     lr = client.get(f"/ai/workflow/session?video_id={VID}", headers=student).json()["last_result"]
-    assert lr["tutor_status"] == "ready" and lr["tutor_explanation"]
-    assert "chưa đúng" in [c["user"] for c in fake_llm.calls if c["kind"] == "explain"][-1]
-    # Tutor lỗi: luồng học không bị ảnh hưởng, chỉ đánh dấu failed
-    qid2 = _make_question(client, teacher, 200)
-    client.post("/ai/workflow/resume", headers=student, json={"video_id": VID})
-    db, s = _session_db("sv-wrong")
-    s.cooldown_until = utcnow() - timedelta(seconds=1)
-    db.commit()
-    db.close()
-    client.post("/ai/workflow/question-start", headers=student, json={"video_id": VID, "question_id": qid2, "current_time": 200})
-    fake_llm.push("explain", RuntimeError("LLM down"))
-    r = client.post(f"/ai/video-questions/{qid2}/answer", headers=student, json={"selected_index": 2})
-    assert r.status_code == 200
-    lr = client.get(f"/ai/workflow/session?video_id={VID}", headers=student).json()["last_result"]
-    assert lr["tutor_status"] == "failed" and lr["feedback"]
+    assert lr["feedback"] == r["feedback"]
+    assert "explain" not in [c["kind"] for c in fake_llm.calls]

@@ -127,7 +127,7 @@ app/
       guardrails.py    # che PII, chống prompt injection, nhận câu từ chối, khóa khi làm bài, giới hạn lượt hỏi
       schemas.py       # schema Pydantic cho đầu ra LLM
       tutor.py         # Tutor: lịch sử + tóm tắt, transcript quanh video_time, hint mode do server quyết, chặn lộ đáp án
-      tutor_explain.py # Tutor tự giải thích đáp án khi học sinh hết giờ / trả lời sai (AI thứ hai, chạy nền)
+      tutor_explain.py # (không còn tự chạy) Tutor giải thích đáp án câu hỏi trong video
       coach.py         # Study Coach Agent: tool-calling trên tiến độ, điểm yếu, RAG, quiz, flashcard; lưu lịch sử hội thoại
       question_gen.py  # Teacher AI: sinh đề, ngân hàng câu hỏi, duyệt từng câu, tỷ lệ chấp nhận
       video_learning.py# câu hỏi theo mốc, AI đề xuất mốc, duyệt câu hỏi video

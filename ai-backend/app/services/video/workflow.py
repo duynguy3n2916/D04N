@@ -115,11 +115,7 @@ def _apply_timeout(db: Session, s: VideoSession, reason: str) -> None:
     _transition(db, s, S.TUTOR_SELF_ANSWER, "tutor_self_answer")
     s.last_result = {"type": "timeout", "question_id": str(q.id) if q else None, "correct_answer": correct,
                      "correct_index": q.correct_index if q else None, "interaction_id": str(it.id),
-                     "explanation": explanation, "feedback": feedback, "is_correct": False,
-                     "tutor_status": "pending" if q else None}
-    if q is not None:  # AI thứ hai (Tutor) giải thích đáp án, chạy nền sau khi commit
-        from app.services.ai import tutor_explain
-        tutor_explain.queue(db, it)
+                     "explanation": explanation, "feedback": feedback, "is_correct": False}
     s.active_question_id = None
     s.question_deadline_at = None
     s.last_interaction_at = utcnow()
@@ -370,11 +366,7 @@ def submit_answer(db: Session, user: Principal, question_id, student_answer: str
     payload = {"type": "answer", "question_id": str(q.id), "is_correct": result["is_correct"],
                "verdict": result["verdict"], "correct_answer": grading.correct_answer_text(q),
                "correct_index": q.correct_index, "explanation": q.explanation, "feedback": result["feedback"],
-               "xp_awarded": xp, "interaction_id": str(interaction.id), "tutor_status": None}
-    if not result["is_correct"]:  # sai / đúng một phần: Tutor AI giải thích thêm (nền)
-        from app.services.ai import tutor_explain
-        tutor_explain.queue(db, interaction)
-        payload["tutor_status"] = "pending"
+               "xp_awarded": xp, "interaction_id": str(interaction.id)}
     if in_flow and s.current_state == S.STUDENT_ANSWER.value:
         _transition(db, s, S.TUTOR_FEEDBACK, "feedback_ready")
         s.active_question_id, s.question_deadline_at = None, None
