@@ -23,8 +23,10 @@ export function VideoItem({ item, onCompleted, setContext, registerNav, askTutor
   const playedSinceBeat = useRef(0);
   const completedRef = useRef(item.completed);
   const busyRef = useRef(false);
-  const doneKey = `mam.vq.done.${vid}`;
-  const doneSet = useRef<Set<string>>(new Set(JSON.parse(storage.get(doneKey) || '[]')));
+  // Câu đã trả lời trong lần mở trang này: chỉ để tua tới không bị chặn lại lần nữa. Phát tới mốc thì luôn hỏi lại.
+  const doneSet = useRef<Set<string>>(new Set());
+  // Câu vừa hỏi: chưa hỏi lại cho tới khi video rời khỏi mốc hơn 1 giây (tránh bật lại ngay sau khi bấm "Xem tiếp").
+  const lastAsked = useRef<PublicQuestion | null>(null);
 
   const [t, setT] = useState(0);
   const [duration, setDuration] = useState(v.duration_seconds || 0);
@@ -66,7 +68,6 @@ export function VideoItem({ item, onCompleted, setContext, registerNav, askTutor
 
   const markDone = (qid: string) => {
     doneSet.current.add(qid);
-    storage.set(doneKey, JSON.stringify([...doneSet.current]));
     force((x) => x + 1);
   };
 
@@ -77,6 +78,7 @@ export function VideoItem({ item, onCompleted, setContext, registerNav, askTutor
       if (s.state === 'WAITING_FOR_STUDENT' && s.active_question) {
         const el = videoRef.current;
         if (el) el.currentTime = s.current_video_time || s.active_question.timestamp;
+        lastAsked.current = s.active_question;
         setPopup({ question: s.active_question, deadlineAt: Date.now() + (s.deadline_remaining_seconds ?? 120) * 1000, result: null });
       } else if (s.can_resume && s.last_result) {
         setPopup({ question: null, deadlineAt: null, result: s.last_result });
@@ -125,6 +127,7 @@ export function VideoItem({ item, onCompleted, setContext, registerNav, askTutor
   const openScheduled = async (q: PublicQuestion) => {
     if (busyRef.current) return;
     busyRef.current = true;
+    lastAsked.current = q;
     const el = videoRef.current;
     el?.pause();
     try {
@@ -205,8 +208,9 @@ export function VideoItem({ item, onCompleted, setContext, registerNav, askTutor
     if (el.buffered.length) setBuffered(el.buffered.end(el.buffered.length - 1));
     const prev = prevT.current;
     prevT.current = cur;
+    if (!popup && lastAsked.current && Math.abs(cur - lastAsked.current.timestamp) > 1) lastAsked.current = null;
     if (!popup && !el.paused && cur > prev && cur - prev < 3) {
-      const q = nextUndone(prev, cur);
+      const q = questions.find((x) => x.question_id !== lastAsked.current?.question_id && x.timestamp > prev && x.timestamp <= cur);
       if (q) { openScheduled(q); return; }
       if (advanced) {
         playedSinceBeat.current += cur - prev;
@@ -284,8 +288,15 @@ export function VideoItem({ item, onCompleted, setContext, registerNav, askTutor
       setAgentMessage('Hết thời gian nghỉ, AI sẽ tiếp tục kiểm tra nội dung khi video phát.');
     }
     catch (e) { if (!(e instanceof ApiError && e.code === 'ANSWER_REQUIRED')) toast(errorText(e), 'error'); else return; }
+    const el = videoRef.current;
+    const q = popup?.question;
+    if (el && q && q.origin !== 'agent' && el.currentTime < q.timestamp) {
+      // mở lại trang giữa câu hỏi: video có thể đang đứng trước mốc, nhảy tới mốc để không hỏi lại câu vừa làm
+      el.currentTime = q.timestamp;
+      prevT.current = q.timestamp;
+    }
     setPopup(null);
-    videoRef.current?.play().catch(() => {});
+    el?.play().catch(() => {});
   };
 
   // ---------------------------------------------------------------- điều khiển
@@ -411,12 +422,9 @@ export function VideoItem({ item, onCompleted, setContext, registerNav, askTutor
         <div className="col" style={{ gap: 8 }}>
           {questions.length === 0 && <p className="muted">Giáo viên chưa đặt câu hỏi cho video này.</p>}
           {questions.map((q) => (
-            <div key={q.question_id} className="row" style={{ flexWrap: 'nowrap' }}>
-              <button className="tline" style={{ flex: 1 }} onClick={() => seek(Math.max(0, q.timestamp - 15))}>
-                <span className="ts">{fmtTime(q.timestamp)}</span><span>{q.question}</span>
-              </button>
-              {doneSet.current.has(q.question_id) && <span className="badge badge-green">Đã trả lời</span>}
-            </div>
+            <button key={q.question_id} className="tline" onClick={() => seek(Math.max(0, q.timestamp - 15))}>
+              <span className="ts">{fmtTime(q.timestamp)}</span><span>{q.question}</span>
+            </button>
           ))}
         </div>
       )}

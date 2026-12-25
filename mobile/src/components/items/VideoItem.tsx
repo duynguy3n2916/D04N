@@ -36,7 +36,8 @@ export function VideoItem({ item, onCompleted, goNext }: ItemProps) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const done = useRef<Set<string>>(new Set());
+  // Câu vừa hỏi: chưa hỏi lại cho tới khi video rời khỏi mốc hơn 1 giây. Ngoài ra, phát tới mốc là luôn hỏi.
+  const lastAsked = useRef<PublicQuestion | null>(null);
   const prevT = useRef(0);
   const opening = useRef(false);
   const completed = useRef(item.completed);
@@ -47,13 +48,14 @@ export function VideoItem({ item, onCompleted, goNext }: ItemProps) {
     api<PublicQuestion[]>(`/ai/videos/${encodeURIComponent(vid)}/questions`).then((qs) => setQuestions(qs.sort((a, b) => a.timestamp - b.timestamp))).catch(() => setQuestions([]));
     // khôi phục câu hỏi đang dở (vd. thoát app giữa chừng)
     api<{ state: string; active_question: PublicQuestion | null }>(`/ai/workflow/session?video_id=${encodeURIComponent(vid)}`)
-      .then((s) => { if (s.state === 'WAITING_FOR_STUDENT' && s.active_question) { player.pause(); setPopup({ question: s.active_question, result: null }); } })
+      .then((s) => { if (s.state === 'WAITING_FOR_STUDENT' && s.active_question) { player.pause(); lastAsked.current = s.active_question; setPopup({ question: s.active_question, result: null }); } })
       .catch(() => {});
   }, [vid]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openQuestion = async (q: PublicQuestion) => {
     if (opening.current) return;
     opening.current = true;
+    lastAsked.current = q;
     player.pause();
     try {
       const r = await api<{ question: PublicQuestion }>('/ai/workflow/question-start', { json: { video_id: vid, question_id: q.question_id, current_time: player.currentTime } });
@@ -63,7 +65,7 @@ export function VideoItem({ item, onCompleted, goNext }: ItemProps) {
       if (e instanceof ApiError && e.code === 'INTERACTION_IN_PROGRESS') {
         const s = await api<{ active_question: PublicQuestion | null }>(`/ai/workflow/session?video_id=${encodeURIComponent(vid)}`).catch(() => null);
         if (s?.active_question) setPopup({ question: s.active_question, result: null });
-      } else { done.current.add(q.question_id); player.play(); }
+      } else player.play();
     } finally { opening.current = false; }
   };
 
@@ -71,8 +73,9 @@ export function VideoItem({ item, onCompleted, goNext }: ItemProps) {
     setT(currentTime);
     const prev = prevT.current;
     prevT.current = currentTime;
+    if (!popup && lastAsked.current && Math.abs(currentTime - lastAsked.current.timestamp) > 1) lastAsked.current = null;
     if (!popup && player.playing && currentTime > prev && currentTime - prev < 3) {
-      const q = questions.find((x) => !done.current.has(x.question_id) && x.timestamp > prev && x.timestamp <= currentTime);
+      const q = questions.find((x) => x.question_id !== lastAsked.current?.question_id && x.timestamp > prev && x.timestamp <= currentTime);
       if (q) { openQuestion(q); return; }
     }
     if (!completed.current && player.duration && currentTime >= player.duration * 0.9) {
@@ -100,11 +103,10 @@ export function VideoItem({ item, onCompleted, goNext }: ItemProps) {
     try {
       const r = await api<AnswerResult>(`/ai/video-questions/${popup.question.question_id}/answer`,
         { json: { selected_index: hasOpts ? selected : null, student_answer: hasOpts ? null : text.trim(), video_time: player.currentTime } });
-      done.current.add(popup.question.question_id);
       setPopup({ ...popup, result: r });
       if (r.xp_awarded) onCompleted(r.xp_awarded);
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'QUESTION_EXPIRED') { done.current.add(popup.question.question_id); setPopup({ ...popup, result: e.details?.last_result || { question_id: popup.question.question_id, is_correct: null, correct_answer: '', feedback: 'Câu hỏi đã hết thời gian trả lời.' } }); }
+      if (e instanceof ApiError && e.code === 'QUESTION_EXPIRED') setPopup({ ...popup, result: e.details?.last_result || { question_id: popup.question.question_id, is_correct: null, correct_answer: '', feedback: 'Câu hỏi đã hết thời gian trả lời.' } });
       else setError(errorText(e));
     } finally { setBusy(false); }
   };
@@ -160,7 +162,7 @@ export function VideoItem({ item, onCompleted, goNext }: ItemProps) {
           {questions.map((q) => (
             <Pressable key={q.question_id} onPress={() => seek(Math.max(0, q.timestamp - 3))} style={{ flexDirection: 'row', gap: 10, padding: 12, borderRadius: 14, backgroundColor: C.card, borderWidth: 1, borderColor: C.line }}>
               <Text style={{ color: C.brand, fontWeight: '700' }}>{fmtTime(q.timestamp)}</Text>
-              <Text style={{ flex: 1, color: C.ink }} numberOfLines={2}>{done.current.has(q.question_id) ? '✓ ' : ''}{q.question}</Text>
+              <Text style={{ flex: 1, color: C.ink }} numberOfLines={2}>{q.question}</Text>
             </Pressable>
           ))}
         </ScrollView>
